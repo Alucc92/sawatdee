@@ -1,0 +1,269 @@
+/* Sawatdee — nucleo: utilità, romanizzazione, salvataggio, ripetizione spaziata, audio, microfono, numeri. */
+window.A = window.A || {};
+{
+const S = window.SW;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => dstr(new Date());
+const addDays = (ds, n) => { const [y, m, d] = ds.split('-').map(Number); const x = new Date(y, m - 1, d); x.setDate(x.getDate() + n); return dstr(x); };
+const daysBetween = (a, b) => { const p = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime(); }; return Math.round((p(b) - p(a)) / 864e5); };
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+Object.assign(A, { $, esc, today, addDays, daysBetween, shuffle, pick, sleep, dstr });
+
+/* ── Espressioni ── */
+const PH = {}; S.phrases.forEach(p => PH[p.id] = p);
+A.PH = PH;
+A.ph = id => PH[id] || (A.st && A.st.custom.find(c => c.id === id)) || null;
+A.allPhrases = () => S.phrases.concat(A.st ? A.st.custom : []);
+A.line = x => typeof x === 'string' ? (A.ph(x) ? { th: A.ph(x).th, r: A.ph(x).r, it: A.ph(x).it, id: x } : { th: '', r: '', it: x }) : { th: x[0], r: x[1], it: x[2] };
+
+/* ── Romanizzazione ── */
+const MARK = { L: '\u0300', F: '\u0302', H: '\u0301', R: '\u030C', M: '' };
+const VOW = /[aeiouɛɔʉə]/;
+A.TONES = { M: 'medio', L: 'basso', F: 'discendente', H: 'alto', R: 'ascendente' };
+A.CURVE = { M: 'M3 10 L27 10', L: 'M3 12 L27 16', F: 'M3 8 Q11 2 27 16', H: 'M3 7 Q17 8 27 2', R: 'M3 12 Q12 19 27 3' };
+function parseSyl(s) { const m = s.match(/^(.*?)([LFHR])?$/); return { s: m[1], t: m[2] || 'M' }; }
+A.syls = r => String(r || '').split(/[\s-]+/).filter(Boolean).map(parseSyl);
+function mark(s, t) { const i = s.search(VOW); if (i < 0 || !MARK[t]) return s; return (s.slice(0, i + 1) + MARK[t] + s.slice(i + 1)).normalize('NFC'); }
+A.rom = r => String(r || '').split(' ').map(w => w.split('-').map(x => { const p = parseSyl(x); return mark(p.s, p.t); }).join('-')).join(' ');
+function itSyl(s) {
+  s = s.replace(/ʉ/g, 'ü').replace(/ə/g, 'ë').replace(/ɛ/g, 'è').replace(/ɔ/g, 'ò');
+  s = s.replace(/^ch?(?=[ieèë])/, 'c').replace(/^ch?(?=[aouüòy])/, 'ci');
+  return s;
+}
+A.itp = r => String(r || '').split(' ').map(w => w.split('-').map(x => itSyl(parseSyl(x).s)).join('-')).join(' ');
+A.hasTones = r => /[a-zɛɔʉə][LFHR](\s|-|$)/.test(String(r || ''));
+A.sylChips = r => A.syls(r).map(x => `<span class="syl t${x.t}" title="Tono ${A.TONES[x.t]}"><b>${esc(itSyl(x.s))}</b><svg viewBox="0 0 30 20" aria-hidden="true"><path d="${A.CURVE[x.t]}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><small>${A.TONES[x.t]}</small></span>`).join('');
+
+/* ── Confronto risposte (romanizzazione tollerante) ── */
+A.norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/ʉ|ü|ue/g, 'u').replace(/ə|ë|oe/g, 'e').replace(/ɛ|è|ae/g, 'e').replace(/ɔ|ò|aw/g, 'o')
+  .replace(/bp/g, 'p').replace(/dt/g, 't').replace(/ph/g, 'p').replace(/th/g, 't').replace(/kh/g, 'k').replace(/ch|j|ci(?=[aou])/g, 'c').replace(/g(?!$)/g, 'k')
+  .replace(/r/g, 'l').replace(/y/g, 'i').replace(/w/g, 'u').replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1');
+A.normRom = r => A.norm(A.syls(r).map(x => x.s).join(' '));
+A.lev = (a, b) => { if (a === b) return 0; const m = a.length, n = b.length; if (!m) return n; if (!n) return m; let p = Array.from({ length: n + 1 }, (_, i) => i); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; };
+A.sim = (a, b) => { if (!a && !b) return 1; return 1 - A.lev(a, b) / Math.max(a.length, b.length); };
+A.isThai = s => /[\u0E00-\u0E7F]/.test(s);
+A.cleanTh = s => String(s || '').replace(/[^\u0E00-\u0E7F]/g, '').replace(/[ๆ]/g, '');
+A.matchScore = (input, line, withoutParticle) => {
+  if (A.isThai(input)) return A.sim(A.cleanTh(input), A.cleanTh(line.th));
+  let a = A.norm(input), b = line.r ? A.normRom(line.r) : A.norm(line.it);
+  if (withoutParticle) { const strip = x => x.replace(/(krap|ka|kaa|na)$/g, ''); const s2 = A.sim(strip(a), strip(b)); return Math.max(s2, A.sim(a, b)); }
+  return A.sim(a, b);
+};
+
+/* ── Numeri e orari in thai ── */
+const DG = [['ศูนย์', 'suunR'], ['หนึ่ง', 'nʉngL'], ['สอง', 'sɔɔngR'], ['สาม', 'saamR'], ['สี่', 'siiL'], ['ห้า', 'haaF'], ['หก', 'hokL'], ['เจ็ด', 'cetL'], ['แปด', 'pɛɛtL'], ['เก้า', 'kaaoF']];
+function below1e6(n, lead) {
+  const units = [['ล้าน', 'laanH'], ['แสน', 'sɛɛnR'], ['หมื่น', 'mʉʉnL'], ['พัน', 'phan'], ['ร้อย', 'rɔɔiH'], ['สิบ', 'sipL']];
+  const vals = [1e6, 1e5, 1e4, 1e3, 100, 10];
+  let th = [], r = [];
+  for (let i = 1; i < vals.length; i++) {
+    const v = vals[i], d = Math.floor(n / v) % 10;
+    if (!d) continue;
+    if (v === 10) { if (d === 1) { th.push('สิบ'); r.push('sipL'); } else if (d === 2) { th.push('ยี่สิบ'); r.push('yiiF-sipL'); } else { th.push(DG[d][0] + 'สิบ'); r.push(DG[d][1] + '-sipL'); } }
+    else { th.push(DG[d][0] + units[i][0]); r.push(DG[d][1] + '-' + units[i][1]); }
+  }
+  const u = n % 10;
+  if (u) { if (u === 1 && n > 10) { th.push('เอ็ด'); r.push('etL'); } else { th.push(DG[u][0]); r.push(DG[u][1]); } }
+  return { th: th.join(''), r: r.join(' ') };
+}
+A.num = n => {
+  n = Math.floor(n);
+  if (n === 0) return { th: DG[0][0], r: DG[0][1] };
+  if (n >= 1e6) { const m = Math.floor(n / 1e6), rest = n % 1e6; const a = A.num(m), b = rest ? below1e6(rest) : { th: '', r: '' }; return { th: a.th + 'ล้าน' + b.th, r: a.r + ' laanH' + (b.r ? ' ' + b.r : '') }; }
+  return below1e6(n);
+};
+A.digits = s => ({ th: String(s).split('').map(c => DG[+c][0]).join(' '), r: String(s).split('').map(c => DG[+c][1]).join(' ') });
+A.timeTh = (h, half) => {
+  let th, r, it = pad(h) + ':' + (half ? '30' : '00');
+  if (h === 0 || h === 24) { th = 'เที่ยงคืน'; r = 'thiangF khʉʉn'; }
+  else if (h <= 5) { th = 'ตี' + DG[h][0]; r = 'tii ' + DG[h][1]; }
+  else if (h <= 11) { const n = A.num(h); th = n.th + 'โมงเช้า'; r = n.r + ' moong chaaoH'; }
+  else if (h === 12) { th = 'เที่ยง'; r = 'thiangF'; }
+  else if (h === 13) { th = 'บ่ายโมง'; r = 'baaiL moong'; }
+  else if (h <= 15) { const n = A.num(h - 12); th = 'บ่าย' + n.th + 'โมง'; r = 'baaiL ' + n.r + ' moong'; }
+  else if (h <= 18) { const n = A.num(h - 12); th = n.th + 'โมงเย็น'; r = n.r + ' moong yen'; }
+  else { const n = A.num(h - 18); th = n.th + 'ทุ่ม'; r = n.r + ' thumF'; }
+  if (half) { th += 'ครึ่ง'; r += ' khrʉngF'; }
+  return { th, r, it };
+};
+A.randPrice = () => { const t = Math.random(); if (t < .3) return 10 + Math.floor(Math.random() * 90); if (t < .6) return pick([100, 120, 150, 180, 199, 250, 290, 350, 450, 590, 650, 890]) + (Math.random() < .3 ? 5 : 0); if (t < .8) return (Math.floor(Math.random() * 9) + 1) * 1000 + pick([0, 0, 250, 490, 500, 900]); if (t < .93) return pick([12000, 15000, 18500, 25000, 45000]); return pick([120000, 350000, 1200000, 2500000]); };
+
+/* ── Stato e salvataggio ── */
+const KEY = 'sawatdee.v1';
+A.defState = () => ({ v: 1, updatedAt: 0, created: today(),
+  settings: { name: 'Alessandro', goal: 20, theme: 'dark', engine: 'auto', voiceF: '', voiceM: '', rateN: 0.95, rateS: 0.6, diff: 'principiante', thai: false, speed: 'auto' },
+  days: {}, lessons: {}, srs: {}, mistakes: {},
+  stats: { listen: [0, 0], recall: [0, 0], numbers: [0, 0], conv: [0, 0], pron: [0, 0], speed: [0, 0], scen: 0 },
+  conv: [], fav: [], cols: { 'Bangkok': [], 'Dating': [], 'Messaggi romantici': [], 'Ristoranti': [], 'Hotel': [], 'Espressioni quotidiane': [], 'Numeri': [], 'Sentite da amici thai': [], 'Da memorizzare': [] },
+  custom: [], challenges: {}, weeklyTests: [] });
+A.st = A.defState();
+A.sync = { mode: 'locale', last: null, err: null };
+function merge(base, x) { if (!x || typeof x !== 'object') return base; for (const k in base) if (x[k] !== undefined) { if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && typeof x[k] === 'object' && !Array.isArray(x[k])) base[k] = merge(base[k], x[k]); else base[k] = x[k]; } return base; }
+A.loadLocal = () => { try { const s = localStorage.getItem(KEY); if (s) A.st = merge(A.defState(), JSON.parse(s)); } catch (e) { } };
+let saveT = null, db = null, uid = null, writing = false, dirty = false;
+A.save = () => {
+  A.st.updatedAt = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(A.st)); } catch (e) { }
+  dirty = true; clearTimeout(saveT); saveT = setTimeout(pushRemote, 2500);
+};
+async function pushRemote() {
+  if (!db || !uid || writing || !dirty) return;
+  writing = true; dirty = false;
+  try { await db.doc('data/users/' + uid + '/main').set(JSON.parse(JSON.stringify(A.st))); A.sync.last = Date.now(); A.sync.err = null; }
+  catch (e) { A.sync.err = (e && (e.code || e.message)) || 'errore'; dirty = true; }
+  writing = false;
+  if (dirty) { clearTimeout(saveT); saveT = setTimeout(pushRemote, 5000); }
+}
+A.initRemote = async (onChange) => {
+  if (!window.claude || !claude.use) return;
+  try {
+    const [d, u] = await Promise.all([claude.use('db'), claude.use('user')]);
+    if (!d || !u) return;
+    const id = await u.id();
+    if (!id) return;
+    db = d; uid = id;
+    const snap = await Promise.race([db.doc('data/users/' + uid + '/main').get(), sleep(10000).then(() => null)]);
+    A.sync.mode = 'cloud';
+    if (snap && snap.exists) {
+      const remote = snap.data();
+      if ((remote.updatedAt || 0) > (A.st.updatedAt || 0)) { A.st = merge(A.defState(), JSON.parse(JSON.stringify(remote))); try { localStorage.setItem(KEY, JSON.stringify(A.st)); } catch (e) { } onChange && onChange(); }
+      else if ((A.st.updatedAt || 0) > (remote.updatedAt || 0)) { dirty = true; pushRemote(); }
+    } else if (snap && A.st.updatedAt) { dirty = true; pushRemote(); }
+    A.sync.last = Date.now();
+  } catch (e) { A.sync.err = (e && (e.code || e.message)) || 'errore'; }
+};
+A.backupRemote = async () => { if (!db || !uid) return false; await db.doc('data/users/' + uid + '/backup').set({ at: Date.now(), state: JSON.parse(JSON.stringify(A.st)) }); return true; };
+A.restoreRemote = async () => { if (!db || !uid) return null; const s = await db.doc('data/users/' + uid + '/backup').get(); return s.exists ? s.data() : null; };
+A.hasCloud = () => !!(db && uid);
+A.pushNow = () => { dirty = true; return pushRemote(); };
+
+/* ── Diario e statistiche ── */
+A.day = (d = today()) => (A.st.days[d] = A.st.days[d] || { sec: 0, n: 0, ok: 0, did: {} });
+A.rec = (cat, ok, ms) => {
+  const s = A.st.stats[cat]; if (s) { s[1]++; if (ok) s[0]++; }
+  const d = A.day(); d.n++; if (ok) d.ok++;
+  if (ms && ms < 60000) { A.st.stats.speed[0] += ms; A.st.stats.speed[1]++; }
+  A.save();
+};
+A.pct = a => a && a[1] ? Math.round(a[0] / a[1] * 100) : null;
+A.streak = () => { let n = 0, d = today(); const act = x => { const v = A.st.days[x]; return v && (v.sec >= 300 || (v.did && v.did.lesson)); }; if (!act(d)) d = addDays(d, -1); while (act(d)) { n++; d = addDays(d, -1); } return n; };
+A.totalMin = () => Math.round(Object.values(A.st.days).reduce((a, d) => a + (d.sec || 0), 0) / 60);
+
+/* ── Ripetizione spaziata (5 livelli) ── */
+A.GRADES = ['Non la ricordo', 'Difficile', 'Abbastanza facile', 'Facile', 'Imparata'];
+A.card = id => A.st.srs[id];
+A.introduce = id => { if (!A.st.srs[id]) { A.st.srs[id] = { e: 2.5, i: 0, due: today(), r: 0, l: 0, ok: 0, ko: 0, seen: today(), last: '' }; A.save(); } };
+A.grade = (id, g) => {
+  A.introduce(id); const c = A.st.srs[id];
+  if (g === 0) { c.i = 0; c.l++; c.ko++; c.e = Math.max(1.3, c.e - 0.2); A.st.mistakes[id] = (A.st.mistakes[id] || 0) + 1; }
+  else if (g === 1) { c.i = Math.max(1, Math.round((c.i || 1) * 1.2)); c.e = Math.max(1.3, c.e - 0.15); c.ok++; }
+  else if (g === 2) { c.i = c.i ? Math.round(c.i * c.e) : 1; c.ok++; }
+  else if (g === 3) { c.i = c.i ? Math.round(c.i * c.e * 1.3) : 3; c.e += 0.1; c.ok++; }
+  else { c.i = Math.max(c.i ? Math.round(c.i * c.e * 1.6) : 7, 7); c.e += 0.15; c.ok++; }
+  c.r++; c.last = today(); c.due = addDays(today(), c.i); A.save();
+};
+A.autoGrade = (id, ok) => { A.introduce(id); const c = A.st.srs[id]; if (!ok) return A.grade(id, 0); if (c.due <= today()) return A.grade(id, 2); c.ok++; A.save(); };
+A.learned = () => Object.entries(A.st.srs).filter(([, c]) => c.ok >= 1).map(([id]) => id);
+A.mastered = () => Object.entries(A.st.srs).filter(([, c]) => c.i >= 21 && c.ok >= 3).map(([id]) => id);
+A.due = () => Object.entries(A.st.srs).filter(([, c]) => c.due <= today()).sort((a, b) => (b[1].l - a[1].l) || (a[1].due < b[1].due ? -1 : 1)).map(([id]) => id).filter(id => A.ph(id));
+A.wordsKnown = () => { const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null; const set = new Set(); A.learned().forEach(id => { const p = A.ph(id); if (!p || !p.th) return; if (seg) { for (const s of seg.segment(p.th)) if (s.isWordLike) set.add(s.segment); } else p.r.split(' ').forEach(w => set.add(w)); }); return set.size; };
+
+/* ── Audio thai ── */
+const AU = A.audio = { voices: [], th: [], tts: null, busy: false, token: 0, status: 'Controllo voci…' };
+AU.loadVoices = () => { if (!('speechSynthesis' in window)) return; AU.voices = speechSynthesis.getVoices(); AU.th = AU.voices.filter(v => /^th(-|_|$)/i.test(v.lang)); };
+AU.init = () => {
+  try { if ('speechSynthesis' in window) { AU.loadVoices(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener('voiceschanged', () => { AU.loadVoices(); A.onVoices && A.onVoices(); }) : (speechSynthesis.onvoiceschanged = AU.loadVoices); } } catch (e) { }
+  if (window.claude && claude.use) claude.use('tts').then(t => { AU.tts = t; A.onVoices && A.onVoices(); }).catch(() => { });
+};
+AU.engine = () => { const e = A.st.settings.engine; if (e === 'browser') return AU.th.length ? 'browser' : null; if (e === 'claude') return AU.tts ? 'claude' : null; return AU.th.length ? 'browser' : (AU.tts ? 'claude' : null); };
+AU.voiceFor = g => { const s = A.st.settings; const want = g === 'm' ? s.voiceM : s.voiceF; return AU.th.find(v => v.voiceURI === want) || AU.th.find(v => v.voiceURI === (g === 'm' ? s.voiceF : s.voiceM)) || AU.th[0]; };
+AU.stop = () => { AU.token++; try { speechSynthesis.cancel(); } catch (e) { } try { AU.tts && AU.tts.stop(); } catch (e) { } };
+AU.say = (th, o = {}) => new Promise((res, rej) => {
+  const eng = AU.engine();
+  if (!th) return res();
+  if (!eng) { A.toast('Nessuna voce thai disponibile. Apri Impostazioni → Audio per attivarla.'); return rej('novoice'); }
+  const rate = o.slow ? A.st.settings.rateS : (o.rate || A.st.settings.rateN);
+  if (eng === 'browser') {
+    try {
+      const u = new SpeechSynthesisUtterance(th); u.lang = 'th-TH'; const v = AU.voiceFor(o.g); if (v) u.voice = v; u.rate = rate;
+      u.onend = () => res(); u.onerror = e => (e.error === 'interrupted' || e.error === 'canceled') ? res() : rej(e.error);
+      speechSynthesis.speak(u);
+    } catch (e) { rej(e); }
+  } else {
+    const voices = { f: ['airy', 'glassy'], m: ['rounded', 'buttery'] };
+    const voice = o.voice || (o.g ? voices[o.g][0] : undefined);
+    AU.tts.speak(th, { language: 'th', rate: Math.min(1.5, Math.max(0.7, rate)), voice }).then(res, e => { if (e && e.code === 'not_granted') { AU.tts = null; A.toast('La voce Claude è stata disattivata nel browser.'); } (e && (e.code === 'viewer_stopped' || e.code === 'interrupted')) ? res() : rej(e); });
+  }
+});
+AU.play = async (th, o = {}) => { AU.stop(); const t = AU.token; try { if (AU.engine() === 'browser') await sleep(40); if (t !== AU.token) return; await AU.say(th, o); } catch (e) { if (e !== 'novoice') console.warn('audio', e); } };
+AU.repeat = async (th, o = {}) => { AU.stop(); const t = AU.token; for (let i = 0; i < 3; i++) { if (t !== AU.token) return; try { await AU.say(th, o); } catch (e) { return; } await sleep(700); } };
+AU.words = th => { if (typeof Intl === 'undefined' || !Intl.Segmenter) return null; const w = [...new Intl.Segmenter('th', { granularity: 'word' }).segment(th)].filter(s => s.isWordLike).map(s => s.segment); return w.length > 1 ? w : null; };
+AU.byWord = async (th, o = {}) => { const w = AU.words(th); if (!w) return; AU.stop(); const t = AU.token; for (const x of w) { if (t !== AU.token) return; try { await AU.say(x, Object.assign({}, o, { slow: true })); } catch (e) { return; } await sleep(450); } };
+
+/* ── Microfono: registrazione locale, analisi del tono, riconoscimento ── */
+const MIC = A.mic = { rec: null, chunks: [], url: null, dict: null, native: window.SpeechRecognition || window.webkitSpeechRecognition || null };
+MIC.inClaude = !!(window.claude && claude.use);
+if (MIC.inClaude) claude.use('dictation').then(d => { MIC.dict = d; }).catch(() => { });
+MIC.startRec = async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) throw new Error('unsupported');
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  MIC.chunks = []; MIC.rec = new MediaRecorder(stream);
+  MIC.rec.ondataavailable = e => e.data.size && MIC.chunks.push(e.data);
+  MIC.rec.start();
+};
+MIC.stopRec = () => new Promise(res => {
+  if (!MIC.rec) return res(null);
+  MIC.rec.onstop = () => { const b = new Blob(MIC.chunks, { type: MIC.rec.mimeType || 'audio/webm' }); MIC.rec.stream.getTracks().forEach(t => t.stop()); MIC.rec = null; res(b); };
+  MIC.rec.stop();
+});
+MIC.setBlob = b => { if (MIC.url) URL.revokeObjectURL(MIC.url); MIC.url = URL.createObjectURL(b); return MIC.url; };
+MIC.pitch = async blob => {
+  const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
+  const buf = await new Promise((res, rej) => { blob.arrayBuffer().then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
+  const x = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.round(sr * 0.01), win = Math.round(sr * 0.04);
+  const minL = Math.floor(sr / 400), maxL = Math.floor(sr / 70), out = [];
+  let peak = 0; for (let i = 0; i < x.length; i += 50) peak = Math.max(peak, Math.abs(x[i]));
+  for (let s = 0; s + win + maxL < x.length; s += hop) {
+    let e = 0; for (let i = 0; i < win; i++) e += x[s + i] * x[s + i]; e = Math.sqrt(e / win);
+    if (e < peak * 0.08) { out.push(null); continue; }
+    let best = 0, bl = 0;
+    for (let L = minL; L <= maxL; L++) { let c = 0, n1 = 0, n2 = 0; for (let i = 0; i < win; i += 2) { const a = x[s + i], b = x[s + i + L]; c += a * b; n1 += a * a; n2 += b * b; } const r = c / Math.sqrt(n1 * n2 + 1e-9); if (r > best) { best = r; bl = L; } }
+    out.push(best > 0.55 ? sr / bl : null);
+  }
+  try { ctx.close(); } catch (e) { }
+  return { f0: out, dur: buf.duration };
+};
+MIC.recognize = (onText, onState) => {
+  if (MIC.inClaude) {
+    if (!MIC.dict) return false;
+    let txt = ''; MIC.dict.onFinal(({ text }) => { txt += (txt ? ' ' : '') + text; onText(txt, true); }); MIC.dict.onPartial(({ text }) => onText((txt ? txt + ' ' : '') + text, false)); MIC.dict.onState(({ state, reason }) => onState(state, reason));
+    MIC.dict.start().catch(e => onState('error', (e && (e.code || e.message)) || 'error'));
+    return 'dictation';
+  }
+  if (!MIC.native) return false;
+  const r = new MIC.native(); r.lang = 'th-TH'; r.interimResults = true; r.maxAlternatives = 3;
+  r.onresult = e => { let t = ''; for (const res of e.results) t += res[0].transcript; onText(t, e.results[e.results.length - 1].isFinal); };
+  r.onerror = e => onState('error', e.error); r.onend = () => onState('idle', 'stopped');
+  r.start(); onState('listening'); MIC.nativeRec = r; return 'native';
+};
+MIC.stopRecognize = () => { try { MIC.dict && MIC.dict.stop(); } catch (e) { } try { MIC.nativeRec && MIC.nativeRec.stop(); } catch (e) { } };
+
+/* ── IA opzionale (Claude) ── */
+A.ai = null;
+if (window.claude && claude.use) claude.use('sample').then(s => { A.ai = s; A.onAI && A.onAI(); }).catch(() => { });
+A.dl = null;
+if (window.claude && claude.use) claude.use('downloads').then(d => { A.dl = d; }).catch(() => { });
+
+/* ── Interfaccia comune ── */
+A.toast = msg => { const t = document.createElement('div'); t.className = 'toast fade'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3600); };
+A.icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) { } };
+A.ic = (n, cls = '') => `<i data-lucide="${n}" class="${cls}"></i>`;
+A.modal = (html, onBind) => { const l = $('#layer'); l.innerHTML = `<div class="modal" data-a="modalBg"><div class="card fade" role="dialog" aria-modal="true">${html}</div></div>`; A.icons(); onBind && onBind(l); const f = l.querySelector('input,button'); f && f.focus(); };
+A.closeModal = () => { $('#layer').innerHTML = ''; };
+}
