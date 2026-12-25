@@ -451,7 +451,7 @@ A.practiceHTML = id => {
    <button class="btn hide" data-a="recPlay" id="recPlay">${ic('play')} Riascoltami</button>
    <button class="btn hide" data-a="recCompare" id="recCmp">${ic('arrow-left-right')} Io + riferimento</button></div>
   <p class="xs mu" id="recNote">${M.inClaude ? 'In questa finestra il browser non dà accesso diretto al microfono per la registrazione. Puoi registrare un memo vocale con il telefono e caricarlo qui (resta solo nel browser), oppure usare la versione standalone.' : 'La registrazione resta solo in memoria in questa pagina: non viene salvata né inviata.'}</p>
-  ${canRec ? `<button class="btn sm ghost" data-a="micPick">${ic('settings-2')} Scegli il microfono</button>` : ''}
+  ${canRec && !M.ios ? `<button class="btn sm ghost" data-a="micPick">${ic('settings-2')} Scegli il microfono</button>` : ''}
   <canvas class="wave hide" id="pitch" width="900" height="200" aria-label="Curva della tua intonazione"></canvas>
   <p class="xs mu hide" id="pitchNote">Linea colorata: la tua intonazione misurata dalla registrazione (approssimativa, Web Audio). Linea tratteggiata: forma <b>schematica ideale</b> dei toni, non una registrazione di un madrelingua. È un aiuto visivo, non un punteggio di pronuncia.</p>
   <div class="lbl">3 · Riconoscimento vocale (opzionale)</div>
@@ -593,6 +593,7 @@ A.V.impostazioni = () => {
    <div class="row"><button class="btn" data-a="export">${ic('download')} Esporta progressi (JSON)</button><label class="btn">${ic('upload')} Importa da file<input type="file" accept="application/json,.json" class="hide" data-c="importFile"></label><button class="btn" data-a="importPaste">${ic('clipboard-paste')} Importa incollando</button></div>
    <div class="row"><button class="btn" data-a="backup">${ic('archive')} Crea backup</button><button class="btn" data-a="restore">${ic('archive-restore')} Ripristina backup</button><button class="btn bad" data-a="reset">${ic('trash-2')} Azzera i progressi</button></div>
    <div id="ioOut"></div></section>
+  ${window.SW_VERSION ? `<p class="sm mu" style="margin-top:16px">Versione dell'app: <b>${esc(window.SW_VERSION)}</b></p>` : ''}
   <section class="card stack" style="margin-top:16px"><h3>Funzioni e limiti, in chiaro</h3><ul class="sm">
    <li><b>Conversazioni</b>: dialoghi ramificati scritti a mano (nessuna IA). ${A.ai ? 'In più c\'è una "Conversazione libera con Claude", chiaramente segnalata, che usa il tuo account Claude.' : 'La conversazione libera con IA appare solo quando l\'app è aperta come artifact di Claude.'}</li>
    <li><b>Pronuncia</b>: registrazione e curva d'intonazione dove il browser lo permette; nessun punteggio di pronuncia inventato.</li>

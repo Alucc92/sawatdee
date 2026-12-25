@@ -224,7 +224,7 @@ AU.init = () => {
 };
 AU.engine = () => { const e = A.st.settings.engine; if (e === 'browser') return AU.th.length ? 'browser' : null; if (e === 'claude') return AU.tts ? 'claude' : null; return AU.th.length ? 'browser' : (AU.tts ? 'claude' : null); };
 AU.voiceFor = g => { const s = A.st.settings; const want = g === 'm' ? s.voiceM : s.voiceF; return AU.th.find(v => v.voiceURI === want) || AU.th.find(v => v.voiceURI === (g === 'm' ? s.voiceF : s.voiceM)) || AU.th[0]; };
-AU.stop = () => { AU.token++; try { speechSynthesis.cancel(); } catch (e) { } try { AU.tts && AU.tts.stop(); } catch (e) { } };
+AU.stop = () => { AU.token++; try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch (e) { } try { AU.tts && AU.tts.stop(); } catch (e) { } };
 AU.say = (th, o = {}) => new Promise((res, rej) => {
   const eng = AU.engine();
   if (!th) return res();
@@ -251,6 +251,7 @@ AU.byWord = async (th, o = {}) => { const w = AU.words(th); if (!w) return; AU.s
 const MIC = A.mic = { rec: null, chunks: [], url: null, dict: null, native: window.SpeechRecognition || window.webkitSpeechRecognition || null };
 MIC.inClaude = !!(window.claude && claude.use);
 if (MIC.inClaude) claude.use('dictation').then(d => { MIC.dict = d; }).catch(() => { });
+MIC.ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 /* Ogni uso apre il microfono da capo e lo richiude. Il livello in tempo reale dice se arriva davvero suono:
    se la linea è muta si riapre da sola, e se resta muta si dice quale microfono è in uso e si può cambiarlo. */
 const MK = 'sawatdee.mic', VOICE = 0.03;
@@ -260,13 +261,13 @@ MIC.close = () => { MIC.gen0++; MIC.opening = false; const l = MIC.line; MIC.lin
 MIC.pill = (txt, level, warn) => {
   let el = document.getElementById('micPill'); if (txt == null) { el && el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'micPill'; el.setAttribute('role', 'status'); el.innerHTML = '<div class="row sp"><b></b><span class="row"><button type="button" class="btn sm pick" data-a="micPick">Cambia microfono</button><button type="button" class="btn sm" data-a="micStop">Ferma</button></span></div><div class="bar"><i></i></div>'; document.body.appendChild(el); }
-  const b = el.querySelector('b'); if (b.textContent !== txt) b.textContent = txt;
+  el.querySelector('.bar').classList.toggle('hide', level == null); const b = el.querySelector('b'); if (b.textContent !== txt) b.textContent = txt;
   el.classList.toggle('warn', !!warn); el.querySelector('.pick').classList.toggle('hide', !warn); el.querySelector('.bar i').style.width = Math.min(100, Math.round(Math.sqrt(level || 0) * 140)) + '%';
 };
 const grab = async () => {
-  const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: true }, id = MIC.device();
+  const base = MIC.ios ? {} : { echoCancellation: false, noiseSuppression: false, autoGainControl: true }, id = MIC.device();
   if (id) { try { return await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ deviceId: { exact: id } }, base) }); } catch (e) { if (e && e.name === 'NotAllowedError') throw e; MIC.device(null); } }
-  return navigator.mediaDevices.getUserMedia({ audio: base });
+  return navigator.mediaDevices.getUserMedia({ audio: MIC.ios ? true : base });
 };
 /* onStream riceve lo stream all'apertura e di nuovo se la linea viene riaperta */
 MIC.open = async (onStream, msg = 'Parla ora') => {
@@ -275,14 +276,14 @@ MIC.open = async (onStream, msg = 'Parla ora') => {
     const stream = await grab(); if (gen !== MIC.gen0) { stream.getTracks().forEach(t => t.stop()); throw { name: 'cancelled' }; }
     const track = stream.getAudioTracks()[0], l = { stream, track, peak: 0, max: 0, t0: Date.now(), voiceAt: 0 }; MIC.label = track.label || 'predefinito';
     let ctx = null, an = null, buf = null;
-    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); an = ctx.createAnalyser(); an.fftSize = 8192; l.src = ctx.createMediaStreamSource(stream); l.src.connect(an); buf = new Float32Array(8192); ctx.resume && ctx.resume().catch(() => { }); } catch (e) { an = null; }
+    if (!MIC.ios) try { ctx = new (window.AudioContext || window.webkitAudioContext)(); an = ctx.createAnalyser(); an.fftSize = 8192; l.src = ctx.createMediaStreamSource(stream); l.src.connect(an); buf = new Float32Array(8192); ctx.resume && ctx.resume().catch(() => { }); } catch (e) { an = null; }
     l.close = () => { clearInterval(l.t); stream.getTracks().forEach(t => t.stop()); try { ctx && ctx.close(); } catch (e) { } };
     l.t = setInterval(() => {
       if (MIC.line !== l) return; const ms = Date.now() - l.t0, live = an && ctx.state === 'running';
       if (live) { an.getFloatTimeDomainData(buf); l.peak = buf.reduce((m, x) => Math.max(m, Math.abs(x)), 0); l.max = Math.max(l.max, l.peak); if (l.peak > VOICE && !l.voiceAt) l.voiceAt = Date.now(); }
-      if (track.readyState === 'ended' || (live && l.max === 0 && ms > 1500)) { if (!MIC.reopened) { MIC.reopened = true; l.close(); MIC.pill('Il microfono era muto: lo riapro…', 0); connect().catch(() => { if (gen === MIC.gen0) MIC.pill('Il microfono non risponde', 0, true); }); return; } }
+      if (track.readyState === 'ended' || (track.muted && ms > 1500) || (live && l.max === 0 && ms > 1500)) { if (!MIC.reopened) { MIC.reopened = true; l.close(); MIC.pill('Il microfono era muto: lo riapro…', 0); connect().catch(() => { if (gen === MIC.gen0) MIC.pill('Il microfono non risponde', 0, true); }); return; } }
       const mute = live && l.max < 0.01 && ms > 4000;
-      MIC.pill(mute ? 'Non ti sento da: ' + MIC.label : msg, l.peak, mute); l.tick && l.tick();
+      MIC.pill(mute ? 'Non ti sento da: ' + MIC.label : msg, live ? l.peak : null, mute); l.tick && l.tick();
     }, 100);
     MIC.line = l; MIC.opening = false; MIC.pill(msg, 0); onStream(stream, l); return l;
   };
@@ -306,7 +307,7 @@ MIC.stopRec = () => new Promise(res => {
 });
 MIC.setBlob = b => { if (MIC.url) URL.revokeObjectURL(MIC.url); MIC.url = URL.createObjectURL(b); return MIC.url; };
 MIC.pitch = async blob => {
-  const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
+  const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; const ctx = new OC(1, 44100, 44100); /* solo per decodificare: non tocca l'audio del telefono */
   const buf = await new Promise((res, rej) => { blob.arrayBuffer().then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
   const x = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.round(sr * 0.01), win = Math.round(sr * 0.04);
   const minL = Math.floor(sr / 400), maxL = Math.floor(sr / 70), out = [];
@@ -318,7 +319,6 @@ MIC.pitch = async blob => {
     for (let L = minL; L <= maxL; L++) { let c = 0, n1 = 0, n2 = 0; for (let i = 0; i < win; i += 2) { const a = x[s + i], b = x[s + i + L]; c += a * b; n1 += a * a; n2 += b * b; } const r = c / Math.sqrt(n1 * n2 + 1e-9); if (r > best) { best = r; bl = L; } }
     out.push(best > 0.55 ? sr / bl : null);
   }
-  try { ctx.close(); } catch (e) { }
   return { f0: out, dur: buf.duration };
 };
 MIC.recognize = (onText, onState) => {
@@ -332,6 +332,7 @@ MIC.recognize = (onText, onState) => {
     return 'dictation';
   }
   if (!MIC.native) return false;
+  if (MIC.ios) return MIC.recogIOS(onText, onState);
   /* Una sola sessione alla volta. Da Chrome/Edge 135 su computer il riconoscimento usa la linea aperta e controllata da noi
      (start con audioTrack); altrove, o se così non capisce, usa il microfono scelto dal browser. */
   A.audio.stop(); if (MIC.rec) { MIC.stopRec(); A.recIdle && A.recIdle(); }
@@ -368,7 +369,42 @@ MIC.recognize = (onText, onState) => {
   const go = () => {
     if (s.over) return; if (s.stopped) return end('idle', 'stopped');
     if (canTrack && !MIC.noTrack) MIC.open((stream, l) => { if (!s.over) begin(l.track); }).catch(e => { const n = e && e.name; if (s.over || n === 'cancelled') return; if (n === 'NotAllowedError') return end('error', 'not-allowed'); if (n === 'NotFoundError') return end('error', 'audio-capture'); again('aborted'); });
-    else { MIC.close(); MIC.pill(s.repeat ? 'Non ho capito: ripeti ora' : 'Parla ora', 0); begin(null); }
+    else { MIC.close(); MIC.pill(s.repeat ? 'Non ho capito: ripeti ora' : 'Parla ora'); begin(null); }
+  };
+  onState('listening'); go(); return 'native';
+};
+/* iPhone e iPad. Difetto di iOS 27 (bugs.webkit.org 321436): dopo la prima volta il riconoscimento apre il microfono ma non
+   sente più nulla. Funziona se ogni sessione segue una breve frase detta dal telefono e se non viene mai interrotta con
+   stop()/abort(): quindi qui si dice "Parla", si ascolta, e una sessione lasciata a metà si lascia finire da sola. */
+MIC.drain = null;
+MIC.recogIOS = (onText, onState) => {
+  if (MIC.rec) { MIC.stopRec(); A.recIdle && A.recIdle(); }
+  if (MIC.sess) MIC.sess.kill();
+  const s = MIC.sess = { over: false, text: '', tries: 0 }; let quiet, dog;
+  const end = (state, reason) => { if (s.over) return; s.over = true; clearTimeout(quiet); clearTimeout(dog); if (MIC.sess === s) MIC.sess = null; MIC.pill(null); if (s.text) onText(s.text, true); onState(s.text ? 'idle' : state, s.text ? 'stopped' : reason); };
+  s.kill = () => { s.over = true; clearTimeout(quiet); clearTimeout(dog); if (MIC.sess === s) MIC.sess = null; MIC.pill(null); };
+  s.stop = () => end('idle', 'stopped');
+  const wait = async () => { while (MIC.drain && !s.over) { if (Date.now() - MIC.drain.t0 > 20000) { try { MIC.drain.r.abort(); } catch (e) { } MIC.drain = null; } await sleep(100); } };
+  const cue = () => new Promise(res => {
+    if (!('speechSynthesis' in window)) return res(); let done = false; const fin = () => { if (!done) { done = true; setTimeout(res, 400); } };
+    A.audio.stop(); const u = MIC.cueU = new SpeechSynthesisUtterance('Parla'); u.lang = 'it-IT'; u.rate = 1.1; u.onend = u.onerror = fin; setTimeout(fin, 3000); speechSynthesis.speak(u);
+  });
+  const go = async () => {
+    MIC.pill('Aspetta il segnale…'); if (MIC.drain) await wait(); if (s.over) return; await cue(); if (s.over) return;
+    const r = new MIC.native(), me = MIC.drain = { r, t0: Date.now() }; let err = null;
+    r.lang = 'th-TH'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 3;
+    r.onresult = e => {
+      if (s.over) return; let t = ''; for (const x of e.results) t += x[0].transcript; if (!t) return;
+      s.text = t; onText(t, false); MIC.pill('Sento: ' + (A.romThai(t) || t)); clearTimeout(dog); clearTimeout(quiet); quiet = setTimeout(() => end('idle', 'stopped'), 3000);
+    };
+    r.onerror = e => { err = e.error || 'error'; };
+    r.onend = () => {
+      if (MIC.drain === me) MIC.drain = null; if (s.over) return;
+      if (!s.text && err === 'aborted' && s.tries < 1) { s.tries++; return go(); }
+      end('error', !err || err === 'aborted' ? 'no-speech' : err);
+    };
+    MIC.pill('Parla ora'); dog = setTimeout(() => end('error', 'ios-deaf'), 12000);
+    try { r.start(); } catch (e) { MIC.drain = null; if (s.tries < 1) { s.tries++; clearTimeout(dog); return go(); } end('error', 'ios-deaf'); }
   };
   onState('listening'); go(); return 'native';
 };
@@ -376,6 +412,7 @@ MIC.stopRecognize = () => { try { MIC.dict && MIC.dict.stop(); } catch (e) { } i
 /* Cambio pagina: chiude il microfono e scarta il risultato */
 MIC.cancel = () => { MIC.gen = (MIC.gen || 0) + 1; try { MIC.dict && MIC.dict.stop(); } catch (e) { } if (MIC.sess) MIC.sess.kill(); if (MIC.rec) MIC.stopRec(); MIC.close(); };
 MIC.errText = code => ({
+  'ios-deaf': 'Il telefono ha aperto il microfono ma non passa la voce all\'app: è un difetto di iOS. Chiudi del tutto l\'app (scorri verso l\'alto e lanciala via), riaprila e riprova. Il punto della lezione resta salvato.',
   aborted: 'Il microfono era occupato e non si è liberato. Chiudi altre app o schede che lo usano, poi riprova.',
   'no-speech': 'Non ho sentito parole.' + (MIC.label ? ' Sto usando il microfono «' + MIC.label + '»: se non è quello giusto, cambialo.' : '') + ' Tocca il pulsante e parla quando leggi "Parla ora".',
   'not-allowed': 'Il browser non ha il permesso di usare il microfono: consentilo per questa pagina, poi riprova.',

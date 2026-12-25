@@ -136,7 +136,7 @@ A.act = {
     const M = A.mic;
     if (M.rec) {
       const b = await M.stopRec(); A.recIdle(); if (b) analyze(b);
-      const n = document.getElementById('recNote'); if (n) n.innerHTML = b && M.recMax >= 0.01 ? 'Registrazione fatta: tocca "Riascoltami". Resta solo in questa pagina.' : `<span class="fb warn" style="display:block">La registrazione è quasi muta. Microfono in uso: ${esc(M.label)}. Se non è quello giusto, tocca "Scegli il microfono".</span>`;
+      const n = document.getElementById('recNote'); if (n) n.innerHTML = b && (M.ios || M.recMax >= 0.01) ? 'Registrazione fatta: tocca "Riascoltami". Resta solo in questa pagina.' : `<span class="fb warn" style="display:block">La registrazione è quasi muta. Microfono in uso: ${esc(M.label)}. Se non è quello giusto, tocca "Scegli il microfono".</span>`;
       return;
     }
     if (M.opening) { M.close(); A.recIdle(); return; }
@@ -153,7 +153,7 @@ A.act = {
     const mode = A.mic.recognize((t, fin) => { const pr = document.getElementById('practice'); if (pr && pr.dataset.id === pid) recogFeedback(t, fin); }, (state, reason) => {
       recogOn = state === 'listening';
       el.innerHTML = recogOn ? ic('square') + ' Ferma' : ic('audio-lines') + ' Parla: cosa capisce il computer?'; A.icons();
-      if (state === 'error' || (state === 'idle' && reason && reason !== 'stopped' && reason !== 'viewer_stopped')) { const o = document.getElementById('recogOut'); if (o) { o.innerHTML = `<div class="fb warn">${esc(A.mic.errText(reason))}</div><button class="btn" style="margin-top:8px" data-a="recogRetry">${ic('rotate-ccw')} Riprova</button>${navigator.mediaDevices && !A.mic.inClaude ? ` <button class="btn" style="margin-top:8px" data-a="micPick">${ic('mic')} Scegli il microfono</button>` : ''}`; A.icons(); } return; }
+      if (state === 'error' || (state === 'idle' && reason && reason !== 'stopped' && reason !== 'viewer_stopped')) { const o = document.getElementById('recogOut'); if (o) { o.innerHTML = `<div class="fb warn">${esc(A.mic.errText(reason))}</div><button class="btn" style="margin-top:8px" data-a="recogRetry">${ic('rotate-ccw')} Riprova</button>${navigator.mediaDevices && !A.mic.inClaude && !A.mic.ios ? ` <button class="btn" style="margin-top:8px" data-a="micPick">${ic('mic')} Scegli il microfono</button>` : ''}`; A.icons(); } return; }
       if (!recogOn) { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); }
     });
     if (!mode) A.toast('Riconoscimento vocale non disponibile qui.');
