@@ -259,9 +259,9 @@ MIC.device = id => { try { if (id === undefined) return localStorage.getItem(MK)
 MIC.close = () => { MIC.gen0++; MIC.opening = false; const l = MIC.line; MIC.line = null; if (l) l.close(); MIC.pill(null); };
 MIC.pill = (txt, level, warn) => {
   let el = document.getElementById('micPill'); if (txt == null) { el && el.remove(); return; }
-  if (!el) { el = document.createElement('div'); el.id = 'micPill'; el.setAttribute('role', 'status'); el.innerHTML = '<div class="row sp"><b></b><button type="button" class="btn sm" data-a="micPick">Cambia microfono</button></div><div class="bar"><i></i></div>'; document.body.appendChild(el); }
+  if (!el) { el = document.createElement('div'); el.id = 'micPill'; el.setAttribute('role', 'status'); el.innerHTML = '<div class="row sp"><b></b><span class="row"><button type="button" class="btn sm pick" data-a="micPick">Cambia microfono</button><button type="button" class="btn sm" data-a="micStop">Ferma</button></span></div><div class="bar"><i></i></div>'; document.body.appendChild(el); }
   const b = el.querySelector('b'); if (b.textContent !== txt) b.textContent = txt;
-  el.classList.toggle('warn', !!warn); el.querySelector('button').classList.toggle('hide', !warn); el.querySelector('.bar i').style.width = Math.min(100, Math.round(Math.sqrt(level || 0) * 140)) + '%';
+  el.classList.toggle('warn', !!warn); el.querySelector('.pick').classList.toggle('hide', !warn); el.querySelector('.bar i').style.width = Math.min(100, Math.round(Math.sqrt(level || 0) * 140)) + '%';
 };
 const grab = async () => {
   const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: true }, id = MIC.device();

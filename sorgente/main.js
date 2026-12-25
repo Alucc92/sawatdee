@@ -165,6 +165,7 @@ A.act = {
     A.modal(`<div class="row sp"><h3>Scegli il microfono</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div><div class="list">${[{ deviceId: '', label: 'Quello predefinito del computer' }].concat(list).map(d => `<button class="li" data-a="micSet" data-id="${esc(d.deviceId)}">${ic(cur === d.deviceId ? 'circle-check' : 'circle')}<span class="grow">${esc(d.label || 'Microfono')}</span></button>`).join('')}</div><p class="sm mu">Dopo la scelta riprova: la barra deve muoversi mentre parli.</p>`);
   },
   micSet: d => { A.mic.device(d.id || null); A.mic.noTrack = false; A.closeModal(); A.toast('Microfono scelto: ora riprova'); },
+  micStop: () => { const b = document.getElementById('recBtn'); if (A.mic.sess) A.mic.stopRecognize(); else if (b && (A.mic.rec || A.mic.opening)) b.click(); else A.mic.close(); },
   recogRetry: () => { const b = document.getElementById('recogBtn'); b && b.click(); },
   pronDone: () => { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); A.toast('Esercizio di pronuncia registrato'); },
   addCustom: () => A.customForm(),

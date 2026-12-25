@@ -70,6 +70,7 @@ nav.bottom{display:none}
 .btn.gold{background:var(--gd);border-color:var(--gd);color:light-dark(#fff,#1d1606)}
 .btn.ghost{background:transparent}
 .btn.bad{color:var(--bad);border-color:var(--bad)}
+.btn.pri.bad{background:var(--bad);color:var(--bg)}
 .btn.sm{min-height:38px;padding:6px 12px;font-size:14px}
 .btn.icon{padding:0;width:44px}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
@@ -1514,9 +1515,9 @@ MIC.device = id => { try { if (id === undefined) return localStorage.getItem(MK)
 MIC.close = () => { MIC.gen0++; MIC.opening = false; const l = MIC.line; MIC.line = null; if (l) l.close(); MIC.pill(null); };
 MIC.pill = (txt, level, warn) => {
   let el = document.getElementById('micPill'); if (txt == null) { el && el.remove(); return; }
-  if (!el) { el = document.createElement('div'); el.id = 'micPill'; el.setAttribute('role', 'status'); el.innerHTML = '<div class="row sp"><b></b><button type="button" class="btn sm" data-a="micPick">Cambia microfono</button></div><div class="bar"><i></i></div>'; document.body.appendChild(el); }
+  if (!el) { el = document.createElement('div'); el.id = 'micPill'; el.setAttribute('role', 'status'); el.innerHTML = '<div class="row sp"><b></b><span class="row"><button type="button" class="btn sm pick" data-a="micPick">Cambia microfono</button><button type="button" class="btn sm" data-a="micStop">Ferma</button></span></div><div class="bar"><i></i></div>'; document.body.appendChild(el); }
   const b = el.querySelector('b'); if (b.textContent !== txt) b.textContent = txt;
-  el.classList.toggle('warn', !!warn); el.querySelector('button').classList.toggle('hide', !warn); el.querySelector('.bar i').style.width = Math.min(100, Math.round(Math.sqrt(level || 0) * 140)) + '%';
+  el.classList.toggle('warn', !!warn); el.querySelector('.pick').classList.toggle('hide', !warn); el.querySelector('.bar i').style.width = Math.min(100, Math.round(Math.sqrt(level || 0) * 140)) + '%';
 };
 const grab = async () => {
   const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: true }, id = MIC.device();
@@ -2613,6 +2614,7 @@ A.act = {
     A.modal(`<div class="row sp"><h3>Scegli il microfono</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div><div class="list">${[{ deviceId: '', label: 'Quello predefinito del computer' }].concat(list).map(d => `<button class="li" data-a="micSet" data-id="${esc(d.deviceId)}">${ic(cur === d.deviceId ? 'circle-check' : 'circle')}<span class="grow">${esc(d.label || 'Microfono')}</span></button>`).join('')}</div><p class="sm mu">Dopo la scelta riprova: la barra deve muoversi mentre parli.</p>`);
   },
   micSet: d => { A.mic.device(d.id || null); A.mic.noTrack = false; A.closeModal(); A.toast('Microfono scelto: ora riprova'); },
+  micStop: () => { const b = document.getElementById('recBtn'); if (A.mic.sess) A.mic.stopRecognize(); else if (b && (A.mic.rec || A.mic.opening)) b.click(); else A.mic.close(); },
   recogRetry: () => { const b = document.getElementById('recogBtn'); b && b.click(); },
   pronDone: () => { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); A.toast('Esercizio di pronuncia registrato'); },
   addCustom: () => A.customForm(),
