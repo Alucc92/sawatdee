@@ -128,7 +128,7 @@ A.V.dashboard = () => {
     <h1 style="margin-top:14px">${greet}, ${esc(s.name)}.<br><span style="color:#5eead4" class="th">สวัสดีครับ</span> <span style="font-size:.6em;color:#e9c46a">sà-wàt-dii khráp</span></h1>
     <p class="mu">${next ? `Prossima tappa: <b style="color:#fff">Giorno ${next.d} — ${esc(next.t)}</b>. ${esc(next.goal)}.` : 'Hai completato tutte le lezioni disponibili: continua con ripasso e conversazioni.'}</p>
     <div class="row" style="margin-top:16px;gap:16px">${A.ring(tmin, s.goal)}
-     <div class="stack" style="flex:1;min-width:220px"><button class="btn gold big" data-a="continue">${ic('play')} Continua a imparare</button>
+     <div class="stack" style="flex:1;min-width:220px"><button class="btn gold big" data-a="continue">${ic('play')} ${due.length && !A.day().did.review ? 'Prima il ripasso di oggi' : 'Continua a imparare'}</button>
      <div class="xs" style="color:#cbd5e1">${due.length ? `${due.length} espressioni da ripassare oggi` : 'Nessun ripasso in scadenza'} · obiettivo ${s.goal} min al giorno</div></div></div>
    </div>
   </section>
@@ -169,7 +169,7 @@ A.todayGoals = () => {
 A.recommend = () => {
   const next = A.nextLesson(), w = A.weakAreas()[0], due = A.due().length;
   let html = '';
-  if (due >= 15) html = `<p>Hai <b>${due}</b> espressioni in scadenza: oggi conviene partire dal ripasso, così non si accumulano.</p><button class="btn pri" data-a="go" data-v="ripasso">${ic('repeat')} Inizia il ripasso</button>`;
+  if (due && !A.day().did.review) html = `<p>${due === 1 ? 'Hai <b>1</b> frase che rischi' : `Hai <b>${due}</b> frasi che rischi`} di dimenticare: ripassale prima della lezione nuova.</p><button class="btn pri" data-a="reviewGo">${ic('repeat')} Inizia il ripasso</button>`;
   else if (w && w.p < 60) html = `<p>La tua area più debole è <b>${esc(w.n)}</b> (${w.p}%). Un allenamento mirato di 5 minuti fa la differenza.</p><button class="btn pri" data-a="go" data-v="${w.n.startsWith('Numeri') || w.n === 'Ascolto' ? 'ascolto' : w.n.startsWith('Risposte') ? 'conversazioni' : 'ripasso'}">${ic('target')} Allenati</button>`;
   else if (next) html = `<p><b>Giorno ${next.d} — ${esc(next.t)}</b><br><span class="mu">${esc(next.goal)} · ${next.ids.length} nuove espressioni · circa 20–25 minuti</span></p><button class="btn pri" data-a="lesson" data-d="${next.d}">${ic('play')} Inizia</button>`;
   else html = `<p>Tutte le lezioni disponibili sono completate. Prova la Modalità Bangkok.</p><button class="btn pri" data-a="go" data-v="conversazioni">${ic('building-2')} Modalità Bangkok</button>`;
@@ -273,7 +273,8 @@ A.finishLesson = () => {
   A.LP = null; A.saveLP();
   document.getElementById('main').innerHTML = `<div class="card fade" style="max-width:640px"><span class="pill ok">${ic('party-popper')} Lezione completata</span><h1 style="margin-top:12px">Giorno ${P.l.d}: ${esc(P.l.t)}</h1>
   <p>Test finale: <b>${sc}%</b>. Espressioni di oggi con almeno una risposta giusta: <b>${learnedNow} su ${P.l.ids.length}</b>. Le altre torneranno nel ripasso finché non le ricordi.</p>
-  <div class="row"><button class="btn pri" data-a="go" data-v="dashboard">${ic('layout-dashboard')} Dashboard</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="1">${ic('book-open')} Rivedi le espressioni</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="3">${ic('mic')} Riprova la pronuncia</button><button class="btn" data-a="lesson" data-d="${P.l.d}">${ic('rotate-ccw')} Ripeti tutto</button></div></div>`;
+  <div class="fb info" style="margin-bottom:14px"><b style="color:var(--ink)">Il punteggio di oggi non basta per ricordarle.</b> Stasera ripeti le frasi di oggi. Da domani le ritrovi nel ripasso: se le ricordi, tornano dopo circa 3 giorni, 1 settimana, 3 settimane e 2 mesi. Per oggi una lezione nuova è sufficiente.</div>
+  <div class="row"><button class="btn pri" data-a="todayGo">${ic('brain')} Ripeti le frasi di oggi</button><button class="btn" data-a="go" data-v="dashboard">${ic('layout-dashboard')} Dashboard</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="1">${ic('book-open')} Rivedi le espressioni</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="3">${ic('mic')} Riprova la pronuncia</button><button class="btn" data-a="lesson" data-d="${P.l.d}">${ic('rotate-ccw')} Ripeti tutto</button></div></div>`;
   A.icons();
 };
 
@@ -321,7 +322,7 @@ A.quizAnswer = (ok, shown) => {
   if (ok) Q.ok++;
   A.rec(it.cat, ok, ms);
   if (it.cat === 'numbers') A.day().did.numbers = true;
-  if (it.id) A.autoGrade(it.id, ok);
+  if (it.id) A.autoGrade(it.id, ok, it.type === 'typeRom');
   const p = it.id ? A.ph(it.id) : null;
   const fb = document.getElementById('qfb');
   const shown4 = it.opts && it.opts.some(o => o.th);
@@ -336,29 +337,37 @@ A.rerenderQuiz = () => { const host = document.getElementById('lstep') || docume
 
 /* Flashcard SRS */
 A.F = null;
-A.startFlash = (ids, title, onDone, embed) => { A.F = { ids, i: 0, flip: false, title, onDone, embed, again: [] }; };
+A.startFlash = (ids, title, onDone, embed) => { A.F = { ids, i: 0, flip: false, title, onDone, embed, again: [], known: 0, total: ids.length, dir: 'mix' }; };
+/* Nel ripasso misto quasi sempre si produce la frase; una volta su tre la si riconosce a orecchio */
+A.flashDir = id => { const p = A.ph(id), c = A.card(id), d = A.F.dir || 'it'; return A.hearOnly(p) ? 'th' : d !== 'mix' ? d : c && c.r % 3 === 2 ? 'th' : 'it'; };
 A.flashHTML = () => {
   const F = A.F; if (!F) return '';
-  if (F.i >= F.ids.length) return `<div class="card fade"><h2>${esc(F.title)} completato</h2><p class="mu">${F.ids.length} schede ripassate. Le prossime date di ripasso si adattano a come hai risposto.</p><button class="btn pri" data-a="flashDone">${ic('arrow-right')} ${F.embed ? 'Avanti' : 'Fine'}</button></div>`;
+  if (F.i >= F.ids.length) return `<div class="card fade"><h2>${esc(F.title)} completato</h2><p>Ricordate al primo colpo: <b>${F.known} su ${F.total}</b>. Quelle sbagliate tornano domani, le altre sempre più di rado.</p><button class="btn pri" data-a="flashDone">${ic('arrow-right')} ${F.embed ? 'Avanti' : 'Fine'}</button>${!F.embed && A.nextLesson() && !A.day().did.lesson ? ` <button class="btn" data-a="lesson" data-d="${A.nextLesson().d}">${ic('book-open')} Vai alla lezione nuova</button>` : ''}</div>`;
   const id = F.ids[F.i], p = A.ph(id); if (!p) { F.i++; return A.flashHTML(); }
-  const dir = A.hearOnly(p) ? 'th' : (F.dir || 'it');
+  const dir = A.flashDir(id), M = A.mic, canRecog = M.inClaude ? !!M.dict : !!M.native, c = A.card(id) || { e: 2.5, i: 0, due: today() };
+  const u = A.units(p.r, id), sug = F.heard ? (F.heard.s >= .8 ? 2 : F.heard.s >= .5 ? 1 : 0) : -1;
   return `<div class="card fade"><div class="row sp"><span class="pill">${esc(F.title)} · ${F.i + 1}/${F.ids.length}</span>${A.tagsFor(p)}</div>
   <div style="text-align:center;padding:26px 0 10px">
-   ${dir === 'it' ? `<div class="mu sm">Come si dice?</div><div style="font-size:28px;font-weight:800">${esc(p.it)}</div>` : `<div class="mu sm">Ascolta e ricorda il significato</div><button class="btn pri big" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" style="margin-top:8px">${ic('volume-2')} Ascolta</button>`}
+   ${dir === 'it' ? `<div class="mu sm">Dillo in thai ad alta voce, prima di guardare</div><div style="font-size:28px;font-weight:800">${esc(p.it)}</div>` : `<div class="mu sm">Ascolta e ricorda il significato</div><button class="btn pri big" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" style="margin-top:8px">${ic('volume-2')} Ascolta</button>`}
   </div>
-  ${F.flip ? `<div class="fade" style="text-align:center"><div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0">${A.wordChips(p.r, id, A.phGender(p)).replace('class="words"', 'class="words" style="justify-content:center"')}${A.toneKey()}</div>${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
-   <div class="lbl" style="margin-top:16px">Quanto la ricordavi?</div><div class="row" style="justify-content:center">${A.GRADES.map((n, i) => `<button class="btn sm ${i === 0 ? 'bad' : i === 4 ? 'pri' : ''}" data-a="flashGrade" data-g="${i}">${n}</button>`).join('')}</div></div>`
-    : `<div style="text-align:center"><button class="btn gold big" data-a="flashFlip">${ic('rotate-3d')} Mostra la risposta</button></div>`}
+  ${F.hint && !F.flip ? `<p style="text-align:center">Comincia con <b style="color:var(--ac)">${esc(A.rom(u[0].r))}</b>${u[0].it ? ` (${esc(u[0].it)})` : ''}</p>` : ''}
+  ${F.flip ? `<div class="fade" style="text-align:center">${F.heard ? `<div class="fb ${sug === 2 ? 'ok' : 'warn'}" style="margin-bottom:12px">Ho sentito: ${esc(A.romThai(F.heard.t) || F.heard.t)}</div>` : ''}<div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0">${A.wordChips(p.r, id, A.phGender(p)).replace('class="words"', 'class="words" style="justify-content:center"')}${A.toneKey()}</div>${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
+   <div class="lbl" style="margin-top:16px">Quanto la ricordavi?</div><div class="row" style="justify-content:center">${['Non la ricordavo', 'A fatica', 'La sapevo', 'Facile'].map((n, i) => `<button class="btn sm ${i === 0 ? 'bad' : ''} ${i === sug ? 'pri' : ''}" style="flex-direction:column;gap:0;min-height:52px" data-a="flashGrade" data-g="${i}"><span>${n}</span><span class="xs">${i === 0 ? 'torna tra poco' : A.inDays(A.nextStep(c, i).i)}</span></button>`).join('')}</div></div>`
+    : `<div class="row" style="justify-content:center">${dir === 'it' && canRecog ? `<button class="btn pri big" data-a="flashVoice">${ic('mic')} Dilla</button>` : ''}<button class="btn gold big" data-a="flashFlip">${ic('rotate-3d')} Mostra la risposta</button>${dir === 'it' && !F.hint && u.length > 1 ? `<button class="btn" data-a="flashHint">${ic('lightbulb')} Aiutino</button>` : ''}</div><p id="flashOut" class="sm mu" style="text-align:center;margin-top:10px" role="status"></p>`}
   </div>`;
 };
 
 /* ── RIPASSO ── */
 A.V.ripasso = () => {
-  const due = A.due(), mist = Object.entries(A.st.mistakes).sort((a, b) => b[1] - a[1]).map(x => x[0]).filter(A.ph), learned = A.learned(), seen = Object.keys(A.st.srs);
-  return `<h1>Ripasso</h1><p class="mu">Ripetizione spaziata adattiva: le espressioni che sbagli tornano presto, quelle facili si allontanano. "Imparata" allunga molto l'intervallo, ma un'espressione diventa <b>padroneggiata</b> solo dopo più ripassi riusciti a distanza di settimane.</p>
-  <div class="grid g3" style="margin-top:10px">
-   ${[['repeat', 'Ripasso del giorno', `${due.length} in scadenza`, 'r_due', !due.length],
-      ['languages', 'Italiano → Thai', 'Richiamo attivo scritto', 'r_type', !seen.length],
+  const due = A.due(), mist = Object.entries(A.st.mistakes).sort((a, b) => b[1] - a[1]).map(x => x[0]).filter(A.ph), seen = Object.keys(A.st.srs);
+  return `<h1>Ripasso</h1>
+  <section class="card"><h2>${due.length ? `Oggi: ${due.length} ${due.length === 1 ? 'frase' : 'frasi'} da ripassare` : seen.length ? 'Per oggi sei a posto' : 'Si parte dopo la prima lezione'}</h2>
+   <p class="mu">Ogni frase torna proprio quando stai per dimenticarla: domani, poi dopo circa 3 giorni, 1 settimana, 3 settimane e 2 mesi. Se la sbagli, ricomincia da domani. Devi dirla tu, non sceglierla tra quattro.</p>
+   <div class="row">${due.length ? `<button class="btn gold big" data-a="r_due">${ic('brain')} Inizia (circa ${Math.max(1, Math.round(Math.min(20, due.length) / 3))} min)</button>` : ''}${A.todayIds().length ? `<button class="btn ${due.length ? '' : 'pri'}" data-a="r_today">${ic('moon')} Ripeti le frasi di oggi</button>` : ''}</div></section>
+  <div id="qhost" style="margin-top:18px"></div>
+  ${seen.length ? A.learnedHTML() : ''}
+  <h2 style="margin-top:24px">Altri allenamenti</h2><div class="grid g3" style="margin-top:10px">
+   ${[['languages', 'Italiano → Thai', 'Richiamo attivo scritto', 'r_type', !seen.length],
       ['ear', 'Thai → Italiano', 'Comprensione', 'r_toit', !seen.length],
       ['list-checks', 'Quiz a scelta multipla', 'Misto', 'r_quiz', !seen.length],
       ['timer', 'Sfida a tempo', '60 secondi', 'r_timed', !seen.length],
@@ -366,10 +375,17 @@ A.V.ripasso = () => {
       ['shield-alert', 'Sfida di sopravvivenza', 'Emergenze, numeri, "non capisco"', 'r_surv', false],
       ['shuffle', 'Conversazione a sorpresa', 'Scenario casuale', 'r_randconv', false],
       ['building-2', 'Modalità Bangkok', 'Una giornata simulata', 'r_bkk', false]]
-      .map(([i, t, s, a, dis]) => `<button class="card li" style="flex-direction:column;align-items:flex-start;gap:6px" data-a="${a}" ${dis ? 'disabled' : ''}>${ic(i)}<b>${t}</b><span class="xs mu">${dis ? (a === 'r_due' ? 'Niente da ripassare ora' : 'Completa prima una lezione') : s}</span></button>`).join('')}
-  </div>
-  <div id="qhost" style="margin-top:18px"></div>
-  <section style="margin-top:20px" class="card"><h3>Stato delle tue espressioni</h3><p class="mu sm">Viste: ${seen.length} · imparate: ${learned.length} · padroneggiate: ${A.mastered().length}</p></section>`;
+      .map(([i, t, s, a, dis]) => `<button class="card li" style="flex-direction:column;align-items:flex-start;gap:6px" data-a="${a}" ${dis ? 'disabled' : ''}>${ic(i)}<b>${t}</b><span class="xs mu">${dis ? 'Completa prima una lezione' : s}</span></button>`).join('')}
+  </div>`;
+};
+/* Cosa ho imparato: ogni frase vista, divisa per quanto è solida, e carico dei prossimi giorni */
+A.learnedHTML = () => {
+  const all = Object.entries(A.st.srs).filter(([id]) => A.ph(id)), by = A.STAGES.map(() => []);
+  all.sort((a, b) => a[1].due < b[1].due ? -1 : 1).forEach(([id, c]) => by[A.stageOf(c)].push(id));
+  const next = Array.from({ length: 7 }, (_, i) => { const d = A.addDays(today(), i); return [i ? wd(d) : 'oggi', all.filter(([, c]) => i ? c.due === d : c.due <= d).length]; });
+  return `<section class="card" style="margin-top:18px"><h2>Cosa ho imparato</h2><p class="mu sm">${all.length} frasi viste finora. Apri un gruppo per rileggerle e riascoltarle.</p>
+  ${A.STAGES.map(([n, d], i) => `<details><summary><span style="flex:1">${n} <span class="pill ${['bad', 'gd', 'ac', 'ok'][i]}">${by[i].length}</span><br><span class="xs mu">${d}</span></span>${ic('chevron-down', 'mu')}</summary>${by[i].length ? `<div class="list" style="margin:8px 0">${by[i].map(id => A.miniPh(id, `<span class="xs mu">${A.dueIn(id)}</span>`)).join('')}</div>` : '<p class="sm mu">Ancora nessuna.</p>'}</details>`).join('')}
+  <div class="lbl">Ripassi dei prossimi giorni</div><div class="chips">${next.map(([l, n]) => `<span class="pill">${l}: ${n}</span>`).join('')}</div></section>`;
 };
 A.timed = null;
 

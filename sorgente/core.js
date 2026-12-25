@@ -187,16 +187,29 @@ A.totalMin = () => Math.round(Object.values(A.st.days).reduce((a, d) => a + (d.s
 A.GRADES = ['Non la ricordo', 'Difficile', 'Abbastanza facile', 'Facile', 'Imparata'];
 A.card = id => A.st.srs[id];
 A.introduce = id => { if (!A.st.srs[id]) { A.st.srs[id] = { e: 2.5, i: 0, due: today(), r: 0, l: 0, ok: 0, ko: 0, seen: today(), last: '' }; A.save(); } };
-A.grade = (id, g) => {
-  A.introduce(id); const c = A.st.srs[id];
-  if (g === 0) { c.i = 0; c.l++; c.ko++; c.e = Math.max(1.3, c.e - 0.2); A.st.mistakes[id] = (A.st.mistakes[id] || 0) + 1; }
-  else if (g === 1) { c.i = Math.max(1, Math.round((c.i || 1) * 1.2)); c.e = Math.max(1.3, c.e - 0.15); c.ok++; }
-  else if (g === 2) { c.i = c.i ? Math.round(c.i * c.e) : 1; c.ok++; }
-  else if (g === 3) { c.i = c.i ? Math.round(c.i * c.e * 1.3) : 3; c.e += 0.1; c.ok++; }
-  else { c.i = Math.max(c.i ? Math.round(c.i * c.e * 1.6) : 7, 7); c.e += 0.15; c.ok++; }
-  c.r++; c.last = today(); c.due = addDays(today(), c.i); A.save();
+/* Prossimo intervallo in giorni per ogni voto (usato sia per votare sia per mostrarlo sui pulsanti) */
+A.nextStep = (c, g) => {
+  const early = c.due > today() && c.i > 0; /* rivista prima della scadenza: non allunga l'intervallo */
+  if (g === 0) return { i: 0, e: Math.max(1.3, c.e - 0.2) };
+  if (g === 1) return { i: Math.max(1, early ? c.i : Math.round((c.i || 1) * 1.2)), e: Math.max(1.3, c.e - 0.15) };
+  if (g === 4) return { i: Math.max(c.i ? Math.round(c.i * c.e * 1.6) : 7, 7), e: c.e + 0.15 };
+  if (early) return { i: c.i, e: c.e, keep: true };
+  if (g === 2) return { i: c.i ? Math.round(c.i * c.e) : 1, e: c.e };
+  return { i: c.i ? Math.round(c.i * c.e * 1.3) : 3, e: c.e + 0.1 };
 };
-A.autoGrade = (id, ok) => { A.introduce(id); const c = A.st.srs[id]; if (!ok) return A.grade(id, 0); if (c.due <= today()) return A.grade(id, 2); c.ok++; A.save(); };
+A.grade = (id, g) => {
+  A.introduce(id); const c = A.st.srs[id], n = A.nextStep(c, g);
+  if (g === 0) { c.l++; c.ko++; A.st.mistakes[id] = (A.st.mistakes[id] || 0) + 1; } else c.ok++;
+  c.i = n.i; c.e = n.e; c.r++; c.last = today(); if (!n.keep) c.due = addDays(today(), c.i); A.save();
+};
+A.inDays = n => n <= 0 ? 'oggi' : n === 1 ? 'domani' : 'tra ' + n + ' giorni';
+A.dueIn = id => A.inDays(Math.max(0, daysBetween(today(), A.st.srs[id].due)));
+/* Riconoscere la risposta tra quattro (active = false) non dimostra di ricordarla: vale per il primo giorno,
+   poi solo il richiamo attivo (dirla o scriverla) allunga l'intervallo. */
+A.autoGrade = (id, ok, active) => { A.introduce(id); const c = A.st.srs[id]; if (!ok) return A.grade(id, 0); if (c.due <= today() && (active || !c.i)) return A.grade(id, 2); c.ok++; A.save(); };
+A.STAGES = [['Da fissare', 'Appena viste o sbagliate: tornano oggi o domani', c => c.i < 2], ['Fresche', 'Le ricordi da qualche giorno', c => c.i < 7], ['Quasi fissate', 'Le ricordi da almeno una settimana', c => c.i < 21], ['Nella memoria lunga', 'Le ricordi dopo tre settimane o più', () => true]];
+A.stageOf = c => A.STAGES.findIndex(s => s[2](c));
+A.todayIds = () => Object.entries(A.st.srs).filter(([id, c]) => A.ph(id) && A.ph(id).th && c.seen === today()).map(([id]) => id);
 A.learned = () => Object.entries(A.st.srs).filter(([, c]) => c.ok >= 1).map(([id]) => id);
 A.mastered = () => Object.entries(A.st.srs).filter(([, c]) => c.i >= 21 && c.ok >= 3).map(([id]) => id);
 A.due = () => Object.entries(A.st.srs).filter(([, c]) => c.due <= today()).sort((a, b) => (b[1].l - a[1].l) || (a[1].due < b[1].due ? -1 : 1)).map(([id]) => id).filter(id => A.ph(id));
@@ -270,17 +283,50 @@ MIC.pitch = async blob => {
 MIC.recognize = (onText, onState) => {
   if (MIC.inClaude) {
     if (!MIC.dict) return false;
-    let txt = ''; MIC.dict.onFinal(({ text }) => { txt += (txt ? ' ' : '') + text; onText(txt, true); }); MIC.dict.onPartial(({ text }) => onText((txt ? txt + ' ' : '') + text, false)); MIC.dict.onState(({ state, reason }) => onState(state, reason));
-    MIC.dict.start().catch(e => onState('error', (e && (e.code || e.message)) || 'error'));
+    const gen = MIC.gen = (MIC.gen || 0) + 1, live = f => (...a) => { if (MIC.gen === gen) f(...a); }; onText = live(onText); onState = live(onState); A.audio.stop();
+    let txt = ''; MIC.dict.onFinal(({ text }) => { txt += (txt ? ' ' : '') + text; onText(txt, true); }); MIC.dict.onPartial(({ text }) => onText((txt ? txt + ' ' : '') + text, false)); let tries = 0;
+    const start = () => MIC.gen === gen && MIC.dict.start().catch(e => state('error', (e && (e.code || e.message)) || 'error'));
+    const state = (st, reason) => { if (reason === 'aborted' && !txt && tries < 2) { tries++; setTimeout(start, 400 * tries); } else onState(st, reason); };
+    MIC.dict.onState(({ state: st, reason }) => state(st, reason)); start();
     return 'dictation';
   }
   if (!MIC.native) return false;
-  const r = new MIC.native(); r.lang = 'th-TH'; r.interimResults = true; r.maxAlternatives = 3;
-  r.onresult = e => { let t = ''; for (const res of e.results) t += res[0].transcript; onText(t, e.results[e.results.length - 1].isFinal); };
-  r.onerror = e => onState('error', e.error); r.onend = () => onState('idle', 'stopped');
-  r.start(); onState('listening'); MIC.nativeRec = r; return 'native';
+  /* Una sola sessione alla volta. "aborted" arriva quando il microfono è ancora occupato (voce dell'app, registrazione
+     o sessione precedente non chiusa): si libera il microfono e si riprova da soli prima di mostrare un errore. */
+  A.audio.stop(); if (MIC.rec) MIC.stopRec();
+  const prev = MIC.sess; if (prev) prev.kill();
+  const s = MIC.sess = { over: false, stopped: false, tries: 0, r: null, text: '', final: false };
+  const end = (state, reason) => {
+    if (s.over) return; s.over = true; clearTimeout(s.t); if (MIC.sess === s) MIC.sess = null;
+    if (state === 'idle' && s.text && !s.final) onText(s.text, true); /* Safari a volte non manda il risultato finale */
+    onState(state, reason);
+  };
+  s.kill = () => { s.over = true; clearTimeout(s.t); if (MIC.sess === s) MIC.sess = null; try { s.r && s.r.abort(); } catch (e) { } };
+  s.stop = () => { s.stopped = true; clearTimeout(s.t); try { s.r && s.r.stop(); } catch (e) { } s.t = setTimeout(() => { try { s.r && s.r.abort(); } catch (e) { } end('idle', 'stopped'); }, 1500); };
+  const again = code => { if (s.over) return; if (s.stopped || s.text) return end('idle', 'stopped'); if (s.tries >= 3) return end('error', code); s.tries++; clearTimeout(s.t); s.t = setTimeout(go, 250 * s.tries); };
+  const go = () => {
+    if (s.over) return; if (s.stopped) return end('idle', 'stopped');
+    const r = s.r = new MIC.native(); let err = null; const mine = () => !s.over && s.r === r;
+    r.lang = 'th-TH'; r.interimResults = true; r.maxAlternatives = 3;
+    r.onresult = e => { if (!mine()) return; let t = ''; for (const res of e.results) t += res[0].transcript; s.text = t; s.final = e.results[e.results.length - 1].isFinal; onText(t, s.final); };
+    r.onerror = e => { if (mine()) err = e.error || 'error'; };
+    r.onend = () => { if (!mine()) return; if (err === 'aborted') return again(err); if (err && !s.text && !s.stopped) return end('error', err); if (!s.text && !s.stopped) return end('error', 'no-speech'); end('idle', 'stopped'); };
+    try { r.start(); } catch (e) { r.onend = null; again('aborted'); }
+  };
+  onState('listening'); go(); return 'native';
 };
-MIC.stopRecognize = () => { try { MIC.dict && MIC.dict.stop(); } catch (e) { } try { MIC.nativeRec && MIC.nativeRec.stop(); } catch (e) { } };
+MIC.stopRecognize = () => { try { MIC.dict && MIC.dict.stop(); } catch (e) { } if (MIC.sess) MIC.sess.stop(); };
+/* Cambio pagina: chiude il microfono e scarta il risultato */
+MIC.cancel = () => { MIC.gen = (MIC.gen || 0) + 1; try { MIC.dict && MIC.dict.stop(); } catch (e) { } if (MIC.sess) MIC.sess.kill(); };
+MIC.errText = code => ({
+  aborted: 'Il microfono era occupato e non si è liberato. Chiudi altre app o schede che lo usano, poi riprova.',
+  'no-speech': 'Non ho sentito nulla. Tocca il pulsante, aspetta un secondo e parla vicino al microfono.',
+  'not-allowed': 'Il browser non ha il permesso di usare il microfono: consentilo per questa pagina, poi riprova.',
+  'service-not-allowed': 'Il riconoscimento vocale è bloccato. Su iPhone attiva Siri e Dettatura nelle Impostazioni, poi riprova.',
+  'audio-capture': 'Non trovo un microfono: controlla che sia collegato e attivo.',
+  network: 'Il riconoscimento vocale ha bisogno di internet: controlla la connessione e riprova.',
+  'language-not-supported': 'Questo browser non riconosce il thai: prova con Chrome.'
+}[code] || 'Il riconoscimento vocale si è interrotto (' + (code || 'errore') + '). Riprova.');
 
 /* ── IA opzionale (Claude) ── */
 A.ai = null;

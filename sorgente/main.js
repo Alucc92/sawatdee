@@ -11,7 +11,7 @@ A.navHTML = () => {
     A.NAV.map(([k, n, i]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></a>`).join('');
   $('#bottom').innerHTML = A.BOTTOM.map(k => { if (k === 'altro') return `<a href="#" data-a="more" class="${['pronuncia', 'ascolto', 'dizionario', 'preferiti', 'progressi', 'impostazioni'].includes(cur) ? 'on' : ''}">${ic('menu')}<span>Altro</span></a>`; const n = A.NAV.find(x => x[0] === k); return `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(n[2])}<span>${n[0] === 'conversazioni' ? 'Parla' : n[1]}</span></a>`; }).join('');
 };
-const stopMic = () => { if (recogOn) A.mic.stopRecognize(); if (A.mic.rec) A.mic.stopRec(); };
+const stopMic = () => { if (recogOn) { A.mic.cancel(); recogOn = false; } if (A.mic.rec) A.mic.stopRec(); };
 A.render = () => {
   const v = A.V[A.view] ? A.view : 'dashboard';
   const main = $('#main'); stopMic(); if (v !== 'lezione') A.lessonPark();
@@ -23,7 +23,7 @@ A.render = () => {
   if (v === 'lezione' && $('#qcard')) { const it = A.Q && A.Q.items[A.Q.i]; if (it && it.th && ['meaning', 'reply', 'number', 'time', 'pair', 'line'].includes(it.type)) A.quizPlay(false); }
 };
 A.go = v => {
-  if (v === 'continue') { const n = A.nextLesson(); if (A.due().length >= 15 || !n) { A.go('ripasso'); setTimeout(() => A.act.r_due && A.due().length && A.act.r_due(), 0); return; } return A.startLesson(n.d); }
+  if (v === 'continue') { const n = A.nextLesson(); if ((A.due().length && !A.day().did.review) || !n) { A.go('ripasso'); setTimeout(() => A.act.r_due && A.due().length && A.act.r_due(), 0); return; } return A.startLesson(n.d); }
   A.audio.stop(); A.view = v; A.Q = A.view === 'lezione' ? A.Q : null; A.F = A.view === 'lezione' ? A.F : null; A.SH = null;
   const h = v === 'lezione' ? 'lezioni' : v === 'ai' ? 'conversazioni' : v;
   if (location.hash.slice(1) !== h) { A.skipHash = true; location.hash = h; }
@@ -34,7 +34,8 @@ addEventListener('hashchange', () => { if (A.skipHash) { A.skipHash = false; ret
 /* Sessioni di esercizio fuori dalle lezioni */
 const host = () => $('#qhost');
 const runQuiz = (items, title) => { items = items.filter(Boolean); if (!items.length) return A.toast('Non ci sono ancora abbastanza espressioni: completa prima una lezione.'); A.startQuiz(items, title, null, false); const h = host(); if (!h) return; h.innerHTML = A.quizHTML(); A.icons(); h.scrollIntoView({ behavior: 'smooth', block: 'start' }); const it = A.Q.items[0]; if (it && it.th && ['meaning', 'reply', 'number', 'time', 'pair', 'line'].includes(it.type)) A.quizPlay(false); };
-const runFlash = (ids, title, dir) => { ids = ids.filter(A.ph); if (!ids.length) return A.toast('Niente da ripassare qui.'); A.startFlash(ids, title, null, false); A.F.dir = dir; const h = host(); h.innerHTML = A.flashHTML(); A.icons(); h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+const showFlash = () => { const h = $('#lstep') || host(); if (!h) return; h.innerHTML = A.flashHTML(); A.icons(); const F = A.F, p = F && F.i < F.ids.length && A.ph(F.ids[F.i]); if (p && !F.flip && A.flashDir(F.ids[F.i]) === 'th') A.audio.play(p.th, { g: A.phGender(p) }); };
+const runFlash = (ids, title, dir) => { ids = ids.filter(A.ph); if (!ids.length) return A.toast('Niente da ripassare qui.'); A.startFlash(ids, title, null, false); A.F.dir = dir; showFlash(); host().scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 const seenPool = () => { const s = Object.keys(A.st.srs).filter(id => A.ph(id) && A.ph(id).th); return s; };
 
 let recBusy = false, recogOn = false;
@@ -82,12 +83,33 @@ A.act = {
   qskip: () => A.quizAnswer(false, true), qnext: () => A.quizNext(),
   quizDone: () => { const Q = A.Q, r = { ok: Q.ok, tot: Q.items.length }; Q.closed = true; A.Q = null; if (Q.weekly) { A.st.weeklyTests.push({ date: today(), score: Math.round(r.ok / Math.max(1, r.tot) * 100) }); A.save(); } if (Q.onDone) Q.onDone(r); else { const h = host(); h && (h.innerHTML = ''); if (Q.weekly) A.render(); } },
   quizAgain: () => { const Q = A.Q; A.Q = null; (A.lastRun || (() => { }))(); },
-  flashFlip: () => { A.F.flip = true; const h = $('#lstep') || host(); h.innerHTML = A.flashHTML(); A.icons(); if (A.F.dir === 'it') { const p = A.ph(A.F.ids[A.F.i]); A.audio.play(p.th, { g: A.phGender(p) }); } },
-  flashGrade: d => { const F = A.F, id = F.ids[F.i], g = +d.g; A.grade(id, g); A.rec('recall', g >= 2); A.day().did.review = true; if (g === 0 && !F.again.includes(id)) { F.again.push(id); F.ids.push(id); } F.i++; F.flip = false; const h = $('#lstep') || host(); h.innerHTML = A.flashHTML(); A.icons(); if (F.dir === 'th' && F.i < F.ids.length) { const p = A.ph(F.ids[F.i]); p && A.audio.play(p.th, { g: A.phGender(p) }); } },
+  flashFlip: () => { const F = A.F, id = F.ids[F.i], p = A.ph(id); stopMic(); F.flip = true; showFlash(); if (A.flashDir(id) === 'it') A.audio.play(p.th, { g: A.phGender(p) }); },
+  flashHint: () => { stopMic(); A.F.hint = true; showFlash(); },
+  flashVoice: (d, el) => {
+    if (recogOn) { A.mic.stopRecognize(); return; }
+    const F = A.F, i = F.i, p = A.ph(F.ids[i]), out = t => { const o = $('#flashOut'); o && (o.textContent = t); }; let heard = '';
+    const mode = A.mic.recognize(t => { heard = t; out('Sento: ' + (A.romThai(t) || t)); }, (state, reason) => {
+      recogOn = state === 'listening'; el.innerHTML = recogOn ? ic('square') + ' Ho finito' : ic('mic') + ' Dilla'; A.icons();
+      if (recogOn) return out('Ti ascolto: dilla in thai.');
+      if (!heard) return out(state === 'error' ? A.mic.errText(reason) : 'Non ho sentito nulla: riprova o mostra la risposta.');
+      if (A.F !== F || F.i !== i || F.flip) return;
+      F.heard = { t: heard, s: A.matchScore(heard, p) }; A.act.flashFlip();
+    });
+    if (!mode) A.toast('Riconoscimento vocale non disponibile qui.');
+  },
+  flashGrade: d => {
+    const F = A.F, id = F.ids[F.i], g = +d.g, again = F.again.includes(id);
+    if (g || !again) { A.grade(id, g); A.rec('recall', g >= 2); }
+    if (g === 0) { if (!again) F.again.push(id); F.ids.splice(Math.min(F.i + 4, F.ids.length), 0, id); } /* torna dopo tre schede, finché non la ricordi */
+    else if (!again) F.known++;
+    F.i++; F.flip = false; F.hint = false; F.heard = null; if (F.i >= F.ids.length && F.dir === 'mix') { A.day().did.review = true; A.save(); } showFlash();
+  },
   flashDone: () => { const F = A.F; F.closed = true; A.F = null; if (F.onDone) F.onDone(); else A.render(); },
-  r_due: () => { A.lastRun = A.act.r_due; runFlash(A.due().slice(0, 30), 'Ripasso del giorno', 'it'); },
+  r_due: () => { A.lastRun = A.act.r_due; runFlash(A.due().slice(0, 20), 'Ripasso di oggi', 'mix'); },
+  r_today: () => { A.lastRun = A.act.r_today; runFlash(shuffle(A.todayIds()), 'Le frasi di oggi', 'it'); },
+  reviewGo: () => { A.go('ripasso'); A.act.r_due(); }, todayGo: () => { A.go('ripasso'); A.act.r_today(); },
   r_type: () => { A.lastRun = A.act.r_type; runQuiz(shuffle(seenPool()).slice(0, 10).map(A.mk.typeRom), 'Italiano → Thai'); },
-  r_toit: () => { A.lastRun = A.act.r_toit; runFlash(shuffle(seenPool()).slice(0, 12), 'Thai → Italiano', 'th'); const p = A.ph(A.F && A.F.ids[0]); p && A.audio.play(p.th, { g: A.phGender(p) }); },
+  r_toit: () => { A.lastRun = A.act.r_toit; runFlash(shuffle(seenPool()).slice(0, 12), 'Thai → Italiano', 'th'); },
   r_quiz: () => { A.lastRun = A.act.r_quiz; const mk = [A.mk.toThai, A.mk.meaning, A.mk.toIt, A.mk.reply]; runQuiz(shuffle(seenPool()).slice(0, 10).map((id, i) => mk[i % 4](id) || A.mk.toThai(id)), 'Quiz misto'); },
   r_timed: () => { A.lastRun = A.act.r_timed; const ids = shuffle(seenPool()); const items = []; for (let i = 0; i < 40; i++) items.push((i % 2 ? A.mk.toIt : A.mk.toThai)(ids[i % ids.length])); runQuiz(items, 'Sfida a tempo'); if (!A.Q) return; A.Q.autoplay = false; A.Q.deadline = Date.now() + 60000; clearInterval(A.timedT); A.timedT = setInterval(() => { if (!A.Q || !A.Q.deadline) return clearInterval(A.timedT); const left = Math.max(0, Math.ceil((A.Q.deadline - Date.now()) / 1000)); const c = $('#qcard .pill'); c && (c.textContent = 'Sfida a tempo · ' + left + ' s'); if (!left) { clearInterval(A.timedT); A.Q.items.length = A.Q.i + (A.Q.answered ? 1 : 0); A.Q.i = A.Q.items.length; A.Q.title = 'Tempo scaduto! Risposte giuste'; A.rerenderQuiz(); } }, 500); },
   r_mist: () => { A.lastRun = A.act.r_mist; runFlash(Object.entries(A.st.mistakes).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 20), 'I miei errori', 'it'); },
@@ -125,11 +147,12 @@ A.act = {
     const mode = A.mic.recognize((t, fin) => { const pr = document.getElementById('practice'); if (pr && pr.dataset.id === pid) recogFeedback(t, fin); }, (state, reason) => {
       recogOn = state === 'listening';
       el.innerHTML = recogOn ? ic('square') + ' Ferma' : ic('audio-lines') + ' Parla: cosa capisce il computer?'; A.icons();
-      if (state === 'error' || (state === 'idle' && reason && reason !== 'stopped' && reason !== 'viewer_stopped')) { const o = document.getElementById('recogOut'); o && (o.innerHTML = `<div class="fb warn">Riconoscimento non disponibile o negato (${esc(reason || 'errore')}).</div>`); }
+      if (state === 'error' || (state === 'idle' && reason && reason !== 'stopped' && reason !== 'viewer_stopped')) { const o = document.getElementById('recogOut'); if (o) { o.innerHTML = `<div class="fb warn">${esc(A.mic.errText(reason))}</div><button class="btn" style="margin-top:8px" data-a="recogRetry">${ic('rotate-ccw')} Riprova</button>`; A.icons(); } return; }
       if (!recogOn) { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); }
     });
     if (!mode) A.toast('Riconoscimento vocale non disponibile qui.');
   },
+  recogRetry: () => { const b = document.getElementById('recogBtn'); b && b.click(); },
   pronDone: () => { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); A.toast('Esercizio di pronuncia registrato'); },
   addCustom: () => A.customForm(),
   saveAI: () => { const x = A.lastAI; if (!x) return; if (!A.st.custom.find(c => c.id === x.id)) { A.st.custom.push(x); A.introduce(x.id); A.st.srs[x.id].due = today(); } A.save(); A.toast('Salvata nel dizionario e messa in ripasso'); },
@@ -168,7 +191,7 @@ A.act = {
     const mode = A.mic.recognize((t, fin) => { lastT = t; const o = $('#cvVoiceOut'); o && (o.textContent = 'Capito: ' + t); }, (state, reason) => {
       recogOn = state === 'listening'; el.innerHTML = recogOn ? ic('square') + ' Ho finito' : ic('mic') + ' Parla'; A.icons();
       if (!recogOn && state !== 'error' && lastT) { const m = A.cvMatch(lastT); if (m.s >= 0.55) A.cvChoose(m.i, 'riconosciuto', false, lastT); else { const o = $('#cvVoiceOut'); o && (o.innerHTML = `Ho sentito «${esc(lastT)}», ma non corrisponde a nessuna risposta prevista da questo dialogo. Riprova o usa "Scrivi".`); } }
-      if (state === 'error') { const o = $('#cvVoiceOut'); o && (o.textContent = 'Riconoscimento non disponibile (' + (reason || 'errore') + ').'); }
+      if (state === 'error') { const o = $('#cvVoiceOut'); o && (o.textContent = A.mic.errText(reason)); }
     });
     if (!mode) A.toast('Riconoscimento vocale non disponibile qui.');
   },
