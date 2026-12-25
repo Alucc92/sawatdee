@@ -39,6 +39,34 @@ A.itp = r => String(r || '').split(' ').map(w => w.split('-').map(x => itSyl(par
 A.hasTones = r => /[a-zɛɔʉə][LFHR](\s|-|$)/.test(String(r || ''));
 A.sylChips = r => A.syls(r).map(x => `<span class="syl t${x.t}" title="Tono ${A.TONES[x.t]}"><b>${esc(itSyl(x.s))}</b><svg viewBox="0 0 30 20" aria-hidden="true"><path d="${A.CURVE[x.t]}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><small>${A.TONES[x.t]}</small></span>`).join('');
 
+/* ── Parola per parola: significato di ogni parola (data/parole.js) ── */
+const GL = {}, GN = new Set('suunR nʉngL sɔɔngR saamR siiL haaF hokL cetL pɛɛtL kaaoF sipL etL yiiF rɔɔiH phan mʉʉnL sɛɛnR laanH'.split(' '));
+(S.words || []).forEach(w => { GL[w[0]] = { th: w[1], it: w[2] }; });
+A.units = (r, id) => {
+  const t = String(r || '').split(' ').filter(Boolean), fix = (S.wordFix || {})[id] || {}, out = [];
+  for (let i = 0; i < t.length;) {
+    let n = Math.min(6, t.length - i); while (n > 1 && !GL[t.slice(i, i + n).join(' ')]) n--;
+    const k = t.slice(i, i + n).join(' '), g = GL[k], parts = k.split('-');
+    if (g) out.push({ r: k, th: g.th, it: fix[k] || g.it });
+    else if (parts.length > 1 && parts.every(x => GN.has(x))) out.push({ r: k, th: parts.map(x => GL[x].th).join(''), it: parts.map(x => GL[x].it.replace(/ \(.*/, '')).join(' · ') });
+    else out.push({ r: k, th: '', it: '' });
+    i += n;
+  }
+  return out;
+};
+A.wordChips = (r, id, g) => {
+  const u = A.units(r, id); if (!u.some(x => x.it)) return `<div class="chips" style="margin:8px 0">${A.sylChips(r)}</div>`;
+  return `<div class="words">${u.map(x => { const inner = `<span class="chips">${A.sylChips(x.r.replace(/ /g, '-'))}</span><span class="m">${esc(x.it || '—')}</span>`; return x.th ? `<button type="button" class="word" data-a="say" data-th="${esc(x.th)}" data-g="${g || 'm'}" data-slow="1" aria-label="Ascolta ${esc(A.rom(x.r))}: ${esc(x.it)}">${inner}</button>` : `<span class="word">${inner}</span>`; }).join('')}</div>`;
+};
+A.toneKey = () => `<div class="tkey"><span>Accenti = tono della voce:</span>${[['M', 'a'], ['L', 'à'], ['F', 'â'], ['H', 'á'], ['R', 'ǎ']].map(([k, c]) => `<span class="t${k}"><b>${c}</b> ${A.TONES[k]}</span>`).join('')}<button type="button" class="btn sm ghost" data-a="legend">Cosa significano?</button></div>`;
+/* Testo thai riconosciuto → lettere latine. null se contiene parole che non sono nel glossario. */
+A.romThai = text => {
+  const s = A.cleanTh(text), lex = A.romThai.lex || (A.romThai.lex = Object.entries(GL).map(([k, g]) => [A.cleanTh(g.th), k]).filter(x => x[0]).sort((a, b) => b[0].length - a[0].length));
+  const best = Array(s.length + 1).fill(null); best[s.length] = [];
+  for (let i = s.length - 1; i >= 0; i--) for (const [th, k] of lex) if (s.startsWith(th, i) && best[i + th.length]) { const c = [k].concat(best[i + th.length]); if (!best[i] || c.length < best[i].length) best[i] = c; }
+  return s && best[0] ? best[0].map(A.rom).join(' ') : null;
+};
+
 /* ── Confronto risposte (romanizzazione tollerante) ── */
 A.norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/ʉ|ü|ue/g, 'u').replace(/ə|ë|oe/g, 'e').replace(/ɛ|è|ae/g, 'e').replace(/ɔ|ò|aw/g, 'o')

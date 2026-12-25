@@ -65,7 +65,7 @@ A.phraseCard = (id, o = {}) => {
   ${A.hearOnly(p) ? `<div class="fb info sm" style="margin:8px 0">${p.sp === 'lei' ? 'Questa frase la dicono le donne (finisce con khâ/khá o è tipicamente femminile). Impara a <b>capirla</b>: tu, da uomo, rispondi sempre con frasi che finiscono in <b>khráp</b>.' : 'Questa frase la sentirai dire a te: impara a capirla e a rispondere.'}</div>` : ''}<div class="lbl">Italiano</div><div class="it">${esc(p.it)}</div>
   <div class="lbl">Thai romanizzato</div><div class="rom">${esc(A.rom(p.r))}</div>
   <div class="lbl">Pronuncia facilitata per italiani</div><div class="itp">${esc(A.itp(p.r))}</div>
-  ${A.hasTones(p.r) || p.r ? `<div class="lbl">Sillabe e toni</div><div class="chips">${A.sylChips(p.r)}</div>` : ''}
+  ${p.r ? `<div class="lbl">Parola per parola: cosa significa (tocca una parola per ascoltarla)</div>${A.wordChips(p.r, id, g)}${A.toneKey()}` : ''}
   <div class="lbl">Ascolta</div>${A.sayBtns(p.th, g)}
   <div class="row" style="margin-top:8px">${p.th ? `<button class="btn sm ghost" data-a="practice" data-id="${esc(id)}">${ic('mic')} Pratica pronuncia</button>` : ''}
    ${p.th ? `<button class="btn sm ghost" data-a="reveal" aria-expanded="${A.st.settings.thai}">${ic('eye')} Scrittura thai</button><span class="thbox th ${A.st.settings.thai ? '' : 'hide'}" lang="th">${esc(p.th)}</span>` : ''}</div>
@@ -188,61 +188,76 @@ A.V.lezioni = () => {
 
 /* Lettore di lezione */
 A.LP = null;
-A.startLesson = d => {
+A.startLesson = (d, step) => {
   const l = A.LS.find(x => x.d === +d); if (!l) return;
-  const steps = [['review', 'Ripasso'], ['learn', 'Nuove espressioni'], ['listen', 'Ascolto'], ['pron', 'Pronuncia'], ['recall', 'Richiamo attivo'], ['convo', 'Conversazione'], ['test', 'Test finale'], ['challenge', 'Sfida del giorno']];
-  A.LP = { l, steps, si: 0, li: 0, start: Date.now() };
-  A.go('lezione');
+  if (step == null && A.LP && A.LP.l.d === l.d) return A.go('lezione');
+  A.LP = newLP(l, step); A.go('lezione');
 };
+const newLP = (l, step) => {
+  const steps = [['review', 'Ripasso'], ['learn', 'Nuove espressioni'], ['listen', 'Ascolto'], ['pron', 'Pronuncia'], ['recall', 'Richiamo attivo'], ['convo', 'Conversazione'], ['test', 'Test finale'], ['challenge', 'Sfida del giorno']];
+  return { l, steps, si: step || 0, li: 0, max: A.st.lessons[l.d] && A.st.lessons[l.d].done ? steps.length - 1 : (step || 0), start: Date.now(), q: {} };
+};
+/* La lezione in corso resta ricordata su questo dispositivo: si riprende dal punto esatto */
+const LPK = 'sawatdee.lezione';
+A.saveLP = () => { try { const P = A.LP; if (!P) localStorage.removeItem(LPK); else localStorage.setItem(LPK, JSON.stringify({ d: P.l.d, si: P.si, li: P.li, max: P.max, score: P.score })); } catch (e) { } };
+A.loadLP = () => { try { const x = JSON.parse(localStorage.getItem(LPK) || 'null'); const l = x && A.LS.find(y => y.d === x.d); if (!l) return; const P = A.LP = newLP(l, x.si); P.li = Math.min(x.li || 0, P.l.ids.length - 1); P.max = Math.max(P.max, x.max || 0); P.score = x.score; } catch (e) { } };
+/* Uscendo da un passo la conversazione si mette da parte, non si perde */
+A.lessonPark = () => { const P = A.LP; if (!P || !P.convStarted) return; P.cv = A.CV; P.convStarted = false; A.CV = null; A.audio.stop(); };
+A.lessonGo = (i, li) => { const P = A.LP; if (!P || i < 0 || i > P.max) return; A.lessonPark(); A.audio.stop(); P.si = i; P.li = li || 0; A.render(); window.scrollTo(0, 0); };
+A.resumeBar = () => { const P = A.LP; return P ? `<div class="card resume row sp"><span class="sm">Lezione in corso: <b>Giorno ${P.l.d} · ${P.steps[P.si][1]}</b></span><span class="row"><button class="btn sm gold" data-a="lresume">${ic('arrow-left')} Torna alla lezione</button><button class="btn sm ghost" data-a="ldrop" aria-label="Chiudi la lezione in corso">${ic('x')}</button></span></div>` : ''; };
 A.V.lezione = () => {
   const P = A.LP; if (!P) return A.V.lezioni();
   const [k, name] = P.steps[P.si];
   const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
-  <div class="steps" style="margin:14px 0 6px">${P.steps.map((s, i) => `<i class="${i < P.si ? 'd' : i === P.si ? 'c' : ''}" title="${s[1]}"></i>`).join('')}</div>
-  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b></p>`;
+  <div class="phases" id="phases" role="group" aria-label="Passi della lezione">${P.steps.map((s, i) => `<button class="btn sm ${i === P.si ? 'on' : ''}" data-a="lgo" data-i="${i}" ${i === P.si ? 'aria-current="step"' : ''} ${i > P.max ? 'disabled' : ''}>${i < P.max && i !== P.si ? ic('check') : ''}${i + 1}. ${s[1]}</button>`).join('')}</div>
+  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>`;
   return head + `<div id="lstep">${A.lessonStep(k)}</div>`;
 };
-A.lessonNext = () => { const P = A.LP; P.si++; P.li = 0; if (P.convStarted) { P.convStarted = false; A.CV = null; A.audio.stop(); } if (P.si >= P.steps.length) return A.finishLesson(); A.render(); };
+A.lessonNext = () => { const P = A.LP; A.lessonPark(); P.si++; P.li = 0; P.max = Math.max(P.max, Math.min(P.si, P.steps.length - 1)); if (P.si >= P.steps.length) return A.finishLesson(); A.render(); };
+/* Un esercizio lasciato a metà si ritrova dove era; se è stato chiuso con "Avanti" riparte nuovo */
+const keepQuiz = (k, make) => { const P = A.LP, Q = P.q[k]; if (Q && !Q.closed) { if (Q.answered && Q.i < Q.items.length) Q.i++; A.Q = Q; } else { make(); P.q[k] = A.Q; } return A.quizHTML(); };
 A.lessonStep = k => {
   const P = A.LP, ids = P.l.ids;
   if (k === 'review') {
+    if (P.q.review && !P.q.review.closed) { A.F = P.q.review; return A.flashHTML(); }
     const due = A.due().filter(id => !ids.includes(id)).slice(0, 8);
     if (!due.length) return `<div class="card"><h2>Ripasso</h2><p class="mu">Nessuna espressione in scadenza: si parte subito con le novità.</p><button class="btn pri" data-a="lnext">${ic('arrow-right')} Avanti</button></div>`;
-    A.startFlash(due, 'Ripasso iniziale', () => A.lessonNext(), true); return A.flashHTML();
+    A.startFlash(due, 'Ripasso iniziale', () => A.lessonNext(), true); P.q.review = A.F; return A.flashHTML();
   }
   if (k === 'learn') {
     const id = ids[P.li]; A.introduce(id);
     return `<p class="sm mu">Espressione ${P.li + 1} di ${ids.length}. Ascolta, ripeti ad alta voce almeno due volte, poi vai avanti.</p>${A.phraseCard(id, { noGrade: true })}
     <div class="row" style="margin-top:12px">${P.li > 0 ? `<button class="btn" data-a="lprev">${ic('arrow-left')} Indietro</button>` : ''}<button class="btn pri" data-a="${P.li < ids.length - 1 ? 'lnextItem' : 'lnext'}">${ic('arrow-right')} ${P.li < ids.length - 1 ? 'Prossima espressione' : 'Vai all\'ascolto'}</button></div>`;
   }
-  if (k === 'listen') {
+  if (k === 'listen') return keepQuiz(k, () => {
     let items = ids.map(id => A.mk.meaning(id)).filter(Boolean);
     items = items.concat(ids.map(id => A.mk.reply(id)).filter(Boolean).slice(0, 3));
     if (P.l.numbers) items = items.concat([0, 1, 2, 3].map(() => A.mk.number()));
     if (P.l.times) items = items.concat([0, 1, 2].map(() => A.mk.time()));
-    A.startQuiz(shuffle(items).slice(0, 10), 'Ascolto', () => A.lessonNext(), true); return A.quizHTML();
-  }
+    A.startQuiz(shuffle(items).slice(0, 10), 'Ascolto', () => A.lessonNext(), true);
+  });
   if (k === 'pron') {
-    const pick3 = ids.filter(id => !A.hearOnly(A.ph(id))).slice(0, 3);
-    const id = pick3[P.li] || ids[0];
-    return `<div class="card"><h2>Pronuncia</h2><p class="mu">Ascolta, ripeti subito sopra la voce (shadowing), poi registrati se il tuo browser lo permette. ${P.li + 1} di ${pick3.length}.</p></div>${A.practiceHTML(id)}
-    <div class="row" style="margin-top:12px"><button class="btn pri" data-a="${P.li < pick3.length - 1 ? 'lnextItem' : 'lnext'}">${ic('arrow-right')} Avanti</button></div>`;
+    const say = ids.filter(id => !A.hearOnly(A.ph(id))), list = say.length ? say : ids;
+    P.li = Math.min(P.li, list.length - 1); const id = list[P.li], last = P.li === list.length - 1;
+    return `<div class="card"><h2>Pronuncia</h2><p class="mu">Ascolta, ripeti subito sopra la voce (shadowing), poi registrati se il tuo browser lo permette. Puoi cambiare espressione e tornare indietro quando vuoi; ne bastano 3 per proseguire.</p>
+    <div class="lbl">Scegli l'espressione (${P.li + 1} di ${list.length})</div><div class="chips">${list.map((x, i) => `<button class="btn sm ${i === P.li ? 'pri' : ''}" data-a="litem" data-i="${i}" ${i === P.li ? 'aria-current="true"' : ''}>${esc(A.ph(x).it)}</button>`).join('')}</div></div><div style="margin-top:12px">${A.practiceHTML(id)}</div>
+    <div class="row" style="margin-top:12px">${P.li > 0 ? `<button class="btn" data-a="lprev">${ic('arrow-left')} Espressione precedente</button>` : ''}${last ? '' : `<button class="btn pri" data-a="lnextItem">${ic('arrow-right')} Prossima espressione</button>`}<button class="btn ${last ? 'pri' : ''}" data-a="lnext">${ic('skip-forward')} Vai al richiamo attivo</button></div>`;
   }
-  if (k === 'recall') {
+  if (k === 'recall') return keepQuiz(k, () => {
     const items = shuffle(ids.filter(id => !A.hearOnly(A.ph(id)))).map((id, i) => i % 2 ? A.mk.typeRom(id) : A.mk.toThai(id)).filter(Boolean);
-    A.startQuiz(items, 'Richiamo attivo', () => A.lessonNext(), true); return A.quizHTML();
-  }
+    A.startQuiz(items, 'Richiamo attivo', () => A.lessonNext(), true);
+  });
   if (k === 'convo') {
-    if (!P.convStarted) { P.convStarted = true; A.convStart(P.l.dlg, { embed: true }); }
+    if (!P.convStarted) { P.convStarted = true; if (P.cv && !P.cv.done) A.CV = P.cv; else A.convStart(P.l.dlg, { embed: true }); }
     return `<div id="convo">${A.convHTML()}</div><div class="row" style="margin-top:12px"><button class="btn" id="cvSkip" data-a="lnext">${ic('skip-forward')} ${A.CV && A.CV.done ? 'Avanti' : 'Salta la conversazione'}</button></div>`;
   }
-  if (k === 'test') {
+  if (k === 'test') return keepQuiz(k, () => {
     const pool = ids.concat(A.learned().filter(i => !ids.includes(i)).slice(0, 6));
     const mks = [A.mk.meaning, A.mk.toThai, A.mk.typeRom, A.mk.meaning];
     const items = shuffle(pool).slice(0, 8).map((id, i) => mks[i % 4](id)).filter(Boolean);
     if (P.l.numbers) items.push(A.mk.number());
-    A.startQuiz(items, 'Test finale', r => { P.score = r; A.lessonNext(); }, true, true); return A.quizHTML();
-  }
+    A.startQuiz(items, 'Test finale', r => { P.score = r; A.lessonNext(); }, true, true);
+  });
   if (k === 'challenge') {
     const ok = A.st.challenges[P.l.d];
     return `<div class="card"><h2>Sfida pratica del giorno</h2><p style="font-size:18px">${esc(P.l.ch)}</p><div class="row"><button class="btn ${ok ? 'pri' : ''}" data-a="chal" data-d="${P.l.d}">${ic(ok ? 'circle-check' : 'circle')} ${ok ? 'Sfida completata' : 'Segna come fatta (anche più tardi)'}</button><button class="btn gold" data-a="lnext">${ic('flag')} Chiudi la lezione</button></div></div>`;
@@ -255,10 +270,10 @@ A.finishLesson = () => {
   A.st.lessons[P.l.d] = { done: true, score: Math.max(sc, prev && prev.score || 0), date: today(), last: sc };
   A.day().did.lesson = true; A.save();
   const learnedNow = P.l.ids.filter(id => (A.card(id) || {}).ok >= 1).length;
-  A.LP = null;
+  A.LP = null; A.saveLP();
   document.getElementById('main').innerHTML = `<div class="card fade" style="max-width:640px"><span class="pill ok">${ic('party-popper')} Lezione completata</span><h1 style="margin-top:12px">Giorno ${P.l.d}: ${esc(P.l.t)}</h1>
   <p>Test finale: <b>${sc}%</b>. Espressioni di oggi con almeno una risposta giusta: <b>${learnedNow} su ${P.l.ids.length}</b>. Le altre torneranno nel ripasso finché non le ricordi.</p>
-  <div class="row"><button class="btn pri" data-a="go" data-v="dashboard">${ic('layout-dashboard')} Dashboard</button><button class="btn" data-a="lesson" data-d="${P.l.d}">${ic('rotate-ccw')} Ripeti</button></div></div>`;
+  <div class="row"><button class="btn pri" data-a="go" data-v="dashboard">${ic('layout-dashboard')} Dashboard</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="1">${ic('book-open')} Rivedi le espressioni</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="3">${ic('mic')} Riprova la pronuncia</button><button class="btn" data-a="lesson" data-d="${P.l.d}">${ic('rotate-ccw')} Ripeti tutto</button></div></div>`;
   A.icons();
 };
 
@@ -266,10 +281,10 @@ A.finishLesson = () => {
 const optsFrom = (id, field, n = 4) => { const p = A.ph(id); const pool = shuffle(A.allPhrases().filter(x => x.id !== id && (field !== 'r' || !A.hearOnly(x)) && x[field] && x[field] !== p[field] && x.th)); const o = [p].concat(pool.slice(0, n - 1)); return shuffle(o); };
 A.mk = {
   meaning: id => { const p = A.ph(id); if (!p || !p.th) return null; const o = optsFrom(id, 'it'); return { type: 'meaning', id, cat: 'listen', th: p.th, g: A.phGender(p), q: 'Ascolta: cosa significa?', opts: o.map(x => ({ l: x.it })), ans: o.findIndex(x => x.id === id) }; },
-  toThai: id => { const p = A.ph(id); if (!p || !p.th) return null; if (A.hearOnly(p)) return A.mk.meaning(id); const o = optsFrom(id, 'r'); return { type: 'toThai', id, cat: 'recall', q: 'Come si dice in thai?', big: p.it, opts: o.map(x => ({ l: A.rom(x.r), sub: A.itp(x.r), th: x.th, g: A.phGender(x) })), ans: o.findIndex(x => x.id === id) }; },
+  toThai: id => { const p = A.ph(id); if (!p || !p.th) return null; if (A.hearOnly(p)) return A.mk.meaning(id); const o = optsFrom(id, 'r'); return { type: 'toThai', id, cat: 'recall', q: 'Come si dice in thai?', big: p.it, opts: o.map(x => ({ l: A.rom(x.r), sub: A.itp(x.r), it: x.it, th: x.th, g: A.phGender(x) })), ans: o.findIndex(x => x.id === id) }; },
   toIt: id => { const p = A.ph(id); if (!p) return null; const o = optsFrom(id, 'it'); return { type: 'toIt', id, cat: 'recall', q: 'Cosa significa?', big: A.rom(p.r), th: p.th, g: A.phGender(p), opts: o.map(x => ({ l: x.it })), ans: o.findIndex(x => x.id === id) }; },
   typeRom: id => { const p = A.ph(id); if (!p) return null; if (A.hearOnly(p)) return A.mk.meaning(id); return { type: 'typeRom', id, cat: 'recall', q: 'Scrivilo in thai con lettere latine (gli accenti non servono)', big: p.it }; },
-  reply: id => { const p = A.ph(id); if (!p || !p.th || !p.rep || !p.rep.filter(A.ph).length) return null; const good = A.ph(pick(p.rep.filter(A.ph))); const pool = shuffle(S.phrases.filter(x => x.id !== id && !(p.rep || []).includes(x.id) && x.m !== p.m)).slice(0, 3); const o = shuffle([good].concat(pool)); return { type: 'reply', id: good.id, cat: 'listen', th: p.th, g: A.phGender(p), q: 'Ascolta la domanda: quale risposta ha senso?', opts: o.map(x => ({ l: A.rom(x.r), sub: x.it })), ans: o.indexOf(good), qid: id }; },
+  reply: id => { const p = A.ph(id); if (!p || !p.th || !p.rep || !p.rep.filter(A.ph).length) return null; const good = A.ph(pick(p.rep.filter(A.ph))); const pool = shuffle(S.phrases.filter(x => x.id !== id && !(p.rep || []).includes(x.id) && x.m !== p.m)).slice(0, 3); const o = shuffle([good].concat(pool)); return { type: 'reply', id: good.id, cat: 'listen', th: p.th, g: A.phGender(p), q: 'Ascolta la domanda: quale risposta ha senso?', opts: o.map(x => ({ l: A.rom(x.r), sub: x.it, th: x.th, g: A.phGender(x) })), ans: o.indexOf(good), qid: id }; },
   number: kind => { kind = kind || pick(['price', 'price', 'price', 'phone', 'room']); let n, th, r, label;
     if (kind === 'phone') { const s = '08' + Math.floor(Math.random() * 1e8).toString().padStart(8, '0'); const d = A.digits(s); n = s; th = d.th; r = d.r; label = 'Numero di telefono: scrivi tutte le cifre'; }
     else if (kind === 'room') { n = String(pick([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) * 100 + Math.floor(Math.random() * 30) + 1); const d = A.digits(n); th = 'ห้อง ' + d.th; r = 'hɔɔngF ' + d.r; label = 'Numero di stanza (le cifre si leggono una a una)'; }
@@ -309,9 +324,11 @@ A.quizAnswer = (ok, shown) => {
   if (it.id) A.autoGrade(it.id, ok);
   const p = it.id ? A.ph(it.id) : null;
   const fb = document.getElementById('qfb');
-  const ref = p ? `<div class="li" style="margin-top:8px"><button class="btn icon sm" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" aria-label="Ascolta">${ic('volume-2')}</button><div class="grow"><b style="color:var(--ac)">${esc(A.rom(p.r))}</b> · <span style="color:var(--gd)">${esc(A.itp(p.r))}</span><div class="sm">${esc(p.it)}</div></div></div>`
-    : it.r ? `<div class="li" style="margin-top:8px"><div class="grow"><b style="color:var(--ac)">${esc(A.rom(it.r))}</b><div class="chips" style="margin-top:6px">${A.sylChips(it.r)}</div></div></div>` : '';
-  fb.innerHTML = `<div class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Giusto!' : shown ? 'Ecco la risposta:' : 'Non proprio.'} ${!ok && it.type === 'number' ? 'Era: <b>' + esc(it.q.startsWith('Prezzo') ? Number(it.ans).toLocaleString('it-IT') + ' baht' : it.ans) + '</b>' : ''}</div>${ref}<button class="btn pri" style="margin-top:12px" data-a="qnext">${ic('arrow-right')} Avanti</button>`;
+  const shown4 = it.opts && it.opts.some(o => o.th);
+  if (shown4) document.querySelectorAll('#qopts .opt').forEach((b, i) => { const o = it.opts[i]; if (o && o.it) b.insertAdjacentHTML('beforeend', `<small style="color:var(--ink)">= ${esc(o.it)}</small>`); });
+  const ref = p ? `<div class="li" style="margin-top:8px"><button class="btn icon sm" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" aria-label="Ascolta">${ic('volume-2')}</button><div class="grow"><b style="color:var(--ac)">${esc(A.rom(p.r))}</b> · <span style="color:var(--gd)">${esc(A.itp(p.r))}</span><div class="sm">${esc(p.it)}</div></div></div>${A.wordChips(p.r, it.id, A.phGender(p))}${A.toneKey()}`
+    : it.r ? `<div class="li" style="margin-top:8px"><div class="grow"><b style="color:var(--ac)">${esc(A.rom(it.r))}</b>${A.wordChips(it.r, null, it.g)}</div></div>` : '';
+  fb.innerHTML = `<div class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Giusto!' : shown ? 'Ecco la risposta:' : 'Non proprio.'} ${!ok && it.type === 'number' ? 'Era: <b>' + esc(it.q.startsWith('Prezzo') ? Number(it.ans).toLocaleString('it-IT') + ' baht' : it.ans) + '</b>' : ''}</div>${shown4 ? '<p class="sm mu" style="margin:8px 0 0">Tocca una qualsiasi delle risposte qui sopra per riascoltarla.</p>' : ''}${ref}<button class="btn pri" style="margin-top:12px" data-a="qnext">${ic('arrow-right')} Avanti</button>`;
   A.icons(); const b = fb.querySelector('[data-a=qnext]'); b && b.focus();
 };
 A.quizNext = () => { A.Q.i++; A.rerenderQuiz(); };
@@ -329,7 +346,7 @@ A.flashHTML = () => {
   <div style="text-align:center;padding:26px 0 10px">
    ${dir === 'it' ? `<div class="mu sm">Come si dice?</div><div style="font-size:28px;font-weight:800">${esc(p.it)}</div>` : `<div class="mu sm">Ascolta e ricorda il significato</div><button class="btn pri big" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" style="margin-top:8px">${ic('volume-2')} Ascolta</button>`}
   </div>
-  ${F.flip ? `<div class="fade" style="text-align:center"><div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div class="chips" style="justify-content:center;margin:10px 0">${A.sylChips(p.r)}</div>${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
+  ${F.flip ? `<div class="fade" style="text-align:center"><div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0">${A.wordChips(p.r, id, A.phGender(p)).replace('class="words"', 'class="words" style="justify-content:center"')}${A.toneKey()}</div>${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
    <div class="lbl" style="margin-top:16px">Quanto la ricordavi?</div><div class="row" style="justify-content:center">${A.GRADES.map((n, i) => `<button class="btn sm ${i === 0 ? 'bad' : i === 4 ? 'pri' : ''}" data-a="flashGrade" data-g="${i}">${n}</button>`).join('')}</div></div>`
     : `<div style="text-align:center"><button class="btn gold big" data-a="flashFlip">${ic('rotate-3d')} Mostra la risposta</button></div>`}
   </div>`;
@@ -369,11 +386,12 @@ A.listenPool = () => { const l = A.learned(); const seen = Object.keys(A.st.srs)
 A.SH = null;
 A.shadowHTML = () => {
   const s = A.SH; if (!s) return '';
+  if (s.i >= s.ids.length) return `<div class="card fade"><div class="fb ok">Shadowing completato: ${s.ids.length} frasi ripetute.</div><div class="lbl">Riprendi una frase</div><div class="chips">${s.ids.map((x, i) => `<button class="btn sm" data-a="shGo" data-i="${i}">${esc(A.ph(x).it)}</button>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn pri" data-a="l_shadow">${ic('rotate-ccw')} Altre frasi</button></div></div>`;
   const p = A.ph(s.ids[s.i]);
   return `<div class="card fade"><div class="row sp"><span class="pill">Shadowing · ${s.i + 1}/${s.ids.length}</span><span class="xs mu">Ascolta e parla <b>sopra</b> la voce, imitando ritmo e toni.</span></div>
-  <div class="phr" style="margin-top:12px"><div class="it">${esc(p.it)}</div><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div><div class="chips" style="margin-top:8px">${A.sylChips(p.r)}</div></div>
+  <div class="phr" style="margin-top:12px"><div class="it">${esc(p.it)}</div><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${A.wordChips(p.r, s.ids[s.i], A.phGender(p))}${A.toneKey()}</div>
   <div class="row" style="margin-top:14px"><button class="btn pri big" data-a="shPlay">${ic('play')} Ascolta e ripeti ×3</button><button class="btn" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" data-slow="1">${ic('turtle')} Lenta</button></div>
-  <div class="row" style="margin-top:12px"><button class="btn" data-a="shDone">${ic('check')} Fatto, prossima</button></div></div>`;
+  <div class="row" style="margin-top:12px">${s.i > 0 ? `<button class="btn" data-a="shPrev">${ic('arrow-left')} Precedente</button>` : ''}<button class="btn" data-a="shDone">${ic('check')} ${s.i < s.ids.length - 1 ? 'Fatto, prossima' : 'Fatto'}</button></div></div>`;
 };
 
 /* ── PRONUNCIA ── */
@@ -391,16 +409,25 @@ A.tonesHTML = () => `<p class="mu">Ogni sillaba thai ha un tono, e il tono cambi
 A.soundsHTML = () => `<div class="grid g2">${S.soundTips.map(s => `<div class="card"><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p></div>`).join('')}</div>
   <h2 style="margin-top:20px">Confronti da ascoltare</h2><div class="grid g2">${S.pairs.map(g => `<div class="card"><span class="pill ac">${esc(g.g)}</span><p class="sm mu">${esc(g.tip)}</p><div class="list">${g.items.map(x => `<div class="li"><button class="btn icon sm" data-a="say" data-th="${esc(x[0])}" data-g="f" data-slow="1" aria-label="Ascolta">${ic('volume-2')}</button><div class="grow"><b>${esc(A.rom(x[1]))}</b> <span class="mu sm">${esc(x[2])}</span></div><div class="chips">${A.sylChips(x[1])}</div></div>`).join('')}</div></div>`).join('')}</div>`;
 A.practicePick = () => {
-  const ids = (A.learned().length ? A.learned() : Object.keys(A.st.srs).length ? Object.keys(A.st.srs) : S.lessons[0].ids).filter(id => A.ph(id) && A.ph(id).th && !A.hearOnly(A.ph(id)));
-  const cur = A.PR.id && A.ph(A.PR.id) ? A.PR.id : ids[0];
-  return `<label class="f" for="prsel">Scegli un'espressione</label><select id="prsel" data-c="prSel">${ids.map(id => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(A.ph(id).it)} — ${esc(A.rom(A.ph(id).r))}</option>`).join('')}</select><div style="margin-top:14px">${A.practiceHTML(cur)}</div>`;
+  const ids = A.practiceIds(), cur = A.PR.id && A.ph(A.PR.id) ? A.PR.id : ids[0], i = ids.indexOf(cur);
+  return `<label class="f" for="prsel">Scegli un'espressione (${i + 1} di ${ids.length})</label><select id="prsel" data-c="prSel">${ids.map(id => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(A.ph(id).it)} — ${esc(A.rom(A.ph(id).r))}</option>`).join('')}</select>
+  <div class="row" style="margin-top:10px"><button class="btn sm" data-a="prGo" data-i="${i - 1}" ${i > 0 ? '' : 'disabled'}>${ic('arrow-left')} Precedente</button><button class="btn sm" data-a="prGo" data-i="${i + 1}" ${i < ids.length - 1 ? '' : 'disabled'}>${ic('arrow-right')} Prossima</button></div>
+  <div style="margin-top:14px">${A.practiceHTML(cur)}</div>`;
+};
+/* Prima le espressioni della lezione in corso, poi tutte quelle già viste */
+A.practiceIds = () => {
+  const ok = id => A.ph(id) && A.ph(id).th && !A.hearOnly(A.ph(id));
+  let ids = [...new Set((A.LP ? A.LP.l.ids : []).concat(Object.keys(A.st.srs)))].filter(ok);
+  if (!ids.length) ids = S.lessons[0].ids.filter(ok);
+  if (A.PR.id && A.ph(A.PR.id) && !ids.includes(A.PR.id)) ids.unshift(A.PR.id);
+  return ids;
 };
 A.practiceHTML = id => {
   const p = A.ph(id); if (!p) return '';
   const M = A.mic, canRec = !M.inClaude && !!(navigator.mediaDevices && window.MediaRecorder);
   const canRecog = M.inClaude ? !!M.dict : !!M.native;
   return `<div class="card" id="practice" data-id="${esc(id)}">
-  <div class="phr"><div class="it">${esc(p.it)}</div><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div><div class="chips" style="margin:8px 0">${A.sylChips(p.r)}</div></div>
+  <div class="phr"><div class="it">${esc(p.it)}</div><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div><div class="lbl">Parola per parola: cosa significa (tocca una parola per ascoltarla)</div>${A.wordChips(p.r, id, A.phGender(p))}${A.toneKey()}</div>
   <div class="lbl">1 · Ascolta</div>${A.sayBtns(p.th, A.phGender(p))}
   <div class="lbl">2 · Registrati e confronta</div>
   <div class="row">${canRec ? `<button class="btn pri" data-a="recStart" id="recBtn">${ic('mic')} Registra</button>` : `<button class="btn" data-a="recStart" id="recBtn">${ic('mic')} Prova a registrare</button>`}

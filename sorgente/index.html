@@ -90,6 +90,19 @@ button.li:hover{border-color:var(--ac)}
 .syl svg{width:30px;height:16px}
 .syl small{font-size:11px;font-weight:700}
 .tM{color:var(--t-M)}.tL{color:var(--t-L)}.tF{color:var(--t-F)}.tH{color:var(--t-H)}.tR{color:var(--t-R)}
+.words{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.word{display:inline-flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border-radius:14px;border:1px solid var(--ln);background:var(--sf2);max-width:100%}
+button.word:hover{border-color:var(--ac)}
+.word .chips{justify-content:center;flex-wrap:nowrap}
+.word .m{font-size:14px;font-weight:700;color:var(--ink);line-height:1.25;max-width:150px;text-align:center}
+.word.ok{border-color:var(--ok);background:var(--ok2)}.word.no{border-color:var(--bad);background:var(--bad2)}
+.word .rw{font-weight:700;color:var(--ac)}
+.tkey{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:13px;color:var(--mu);margin:6px 0}
+.tkey b{font-size:16px}
+.phases{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;margin:10px 0 6px;scrollbar-width:thin}
+.phases .btn{flex:none;min-height:44px}
+.phases .btn.on{border-color:var(--gd);color:var(--gd);background:var(--gd2)}
+.resume{padding:12px 14px;margin-bottom:16px;border-color:var(--gd)}
 .phr .it{font-size:clamp(22px,3vw,28px);font-weight:800;line-height:1.15}
 .phr .rom{font-size:20px;font-weight:700;color:var(--ac)}
 .phr .itp{font-size:19px;font-weight:700;color:var(--gd)}
@@ -144,6 +157,7 @@ kbd{font:inherit;font-size:13px;padding:1px 6px;border-radius:6px;background:var
 <script src="data/phrases.js"></script>
 <script src="data/dialogues.js"></script>
 <script src="data/curriculum.js"></script>
+<script src="data/parole.js"></script>
 <script src="core.js"></script>
 <script src="views.js"></script>
 <script src="convo.js"></script>

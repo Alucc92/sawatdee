@@ -11,12 +11,15 @@ A.navHTML = () => {
     A.NAV.map(([k, n, i]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></a>`).join('');
   $('#bottom').innerHTML = A.BOTTOM.map(k => { if (k === 'altro') return `<a href="#" data-a="more" class="${['pronuncia', 'ascolto', 'dizionario', 'preferiti', 'progressi', 'impostazioni'].includes(cur) ? 'on' : ''}">${ic('menu')}<span>Altro</span></a>`; const n = A.NAV.find(x => x[0] === k); return `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(n[2])}<span>${n[0] === 'conversazioni' ? 'Parla' : n[1]}</span></a>`; }).join('');
 };
+const stopMic = () => { if (recogOn) A.mic.stopRecognize(); if (A.mic.rec) A.mic.stopRec(); };
 A.render = () => {
   const v = A.V[A.view] ? A.view : 'dashboard';
-  const main = $('#main');
+  const main = $('#main'); stopMic(); if (v !== 'lezione') A.lessonPark();
   try { main.innerHTML = A.V[v](); }
   catch (e) { console.error(e); main.innerHTML = `<div class="card"><h2>Qualcosa è andato storto</h2><p class="mu">${esc(e.message)}</p><button class="btn" data-a="go" data-v="dashboard">Torna alla dashboard</button></div>`; }
+  if (v !== 'lezione') main.insertAdjacentHTML('afterbegin', A.resumeBar()); else A.saveLP();
   A.navHTML(); A.icons();
+  const ph = $('#phases'), on = ph && ph.querySelector('.on'); if (on) ph.scrollLeft = on.offsetLeft - ph.offsetLeft - 40;
   if (v === 'lezione' && $('#qcard')) { const it = A.Q && A.Q.items[A.Q.i]; if (it && it.th && ['meaning', 'reply', 'number', 'time', 'pair', 'line'].includes(it.type)) A.quizPlay(false); }
 };
 A.go = v => {
@@ -47,9 +50,9 @@ const recogFeedback = (text, final) => {
   const pr = document.getElementById('practice'), out = document.getElementById('recogOut'); if (!pr || !out) return;
   const p = A.ph(pr.dataset.id); if (!text) { out.innerHTML = '<p class="sm mu">In ascolto…</p>'; return; }
   const th = A.isThai(text); const s = Math.round(A.matchScore(text, p) * 100);
-  let missing = '';
-  if (th && final) { const w = A.audio.words(p.th) || [p.th]; const miss = w.filter(x => !A.cleanTh(text).includes(A.cleanTh(x))); missing = miss.length ? `<div class="sm">Parole non riconosciute: <b class="th">${miss.map(esc).join(' · ')}</b>. Riascoltale con "Parola per parola".</div>` : '<div class="sm">Tutte le parole attese sono state riconosciute.</div>'; }
-  out.innerHTML = `<div class="fb info"><div class="xs">Testo riconosciuto ${final ? '' : '(provvisorio)'}:</div><div class="${th ? 'th' : ''}" style="font-size:18px;color:var(--ink)">${esc(text)}</div></div>
+  const hrom = th ? A.romThai(text) : null; let missing = '';
+  if (th && final) { const us = A.units(p.r, pr.dataset.id), heard = A.cleanTh(text), has = x => !x.th || heard.includes(A.cleanTh(x.th)); missing = `<div class="words" style="margin-top:10px">${us.map(x => `<button type="button" class="word ${has(x) ? 'ok' : 'no'}" data-a="say" data-th="${esc(x.th || p.th)}" data-g="m" data-slow="1"><span class="rw">${has(x) ? '✓' : '✗'} ${esc(A.rom(x.r))}</span><span class="m">${esc(x.it || '—')}</span></button>`).join('')}</div>` + (us.some(x => !has(x)) ? '<div class="sm">Le parole con ✗ non sono state riconosciute: toccale per riascoltarle.</div>' : '<div class="sm">Tutte le parole attese sono state riconosciute.</div>'); }
+  out.innerHTML = `<div class="fb info"><div class="xs">Testo riconosciuto ${final ? '' : '(provvisorio)'}:</div><div class="${th ? 'th' : ''}" style="font-size:18px;color:var(--ink)">${hrom ? `<b>${esc(hrom)}</b> <span class="sm mu">${esc(text)}</span>` : esc(text)}</div></div>
    ${final ? `<div class="fb ${s >= 85 ? 'ok' : s >= 50 ? 'warn' : 'bad'}" style="margin-top:8px">Corrispondenza della frase: <b>${s}%</b> <span class="xs">(somiglianza del testo riconosciuto, non valutazione di pronuncia o toni)</span><div class="sm" style="margin-top:4px">${!th ? 'Il sistema ha trascritto in lettere latine: probabilmente non era in modalità thai, quindi il confronto è solo indicativo. ' : ''}${s >= 85 ? 'La frase è stata riconosciuta: un buon segno che le parole erano comprensibili.' : s >= 50 ? 'Riconosciuta in parte: riascolta la versione lenta, cura le vocali lunghe e le sillabe colorate.' : 'Non riconosciuta: prova più lentamente, più vicino al microfono, e controlla le consonanti con il soffio.'}</div>${missing}</div>` : ''}`;
 };
 
@@ -67,14 +70,21 @@ A.act = {
   gradeCard: (d, el) => { A.grade(d.id, +d.g); A.rec('recall', +d.g >= 2); A.toast('Prossimo ripasso: ' + (A.st.srs[d.id].due === today() ? 'oggi' : A.st.srs[d.id].due)); },
   reveal: (d, el) => { const t = el.parentElement.querySelector('.thbox'); t.classList.toggle('hide'); el.setAttribute('aria-expanded', !t.classList.contains('hide')); },
   practice: d => { A.closeModal(); A.PR = { tab: 'pratica', id: d.id }; A.go('pronuncia'); },
-  lnext: () => A.lessonNext(), lnextItem: () => { A.LP.li++; A.render(); }, lprev: () => { A.LP.li = Math.max(0, A.LP.li - 1); A.render(); },
-  qplay: d => A.quizPlay(d.slow), qans: (d, el) => { const it = A.Q.items[A.Q.i]; if (A.Q.answered) return; const ok = +d.i === it.ans; el.classList.add(ok ? 'right' : 'wrong'); if (!ok) { const r = document.querySelectorAll('#qopts .opt')[it.ans]; r && r.classList.add('right'); } A.quizAnswer(ok); },
+  lgo: d => A.lessonGo(+d.i), litem: d => { A.audio.stop(); A.LP.li = +d.i; A.render(); }, lresume: () => A.go('lezione'), lessonAt: d => { A.LP = null; A.startLesson(d.d, +d.i); },
+  ldrop: () => { A.LP = null; A.saveLP(); A.render(); },
+  legend: () => A.modal(`<div class="row sp"><h3>Cosa significano gli accenti?</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div>
+   <p>L'accento <b>non cambia la lettera</b>: ti dice come muovere la voce su quella sillaba. In thai la stessa sillaba con un tono diverso è un'altra parola.</p>
+   <div class="list">${S.tones.map(t => `<div class="li t${t.k}"><b style="font-size:22px;min-width:52px">${esc(A.rom(t.ex[1]))}</b><svg viewBox="0 0 30 20" width="42" height="28" aria-hidden="true"><path d="${A.CURVE[t.k]}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><div class="grow sm" style="color:var(--ink)"><b>${t.n}</b> · vuol dire "${esc(t.ex[2])}"<div class="xs mu">${esc(t.tip)}</div></div><button class="btn icon sm" data-a="say" data-th="${esc(t.ex[0])}" data-g="f" data-slow="1" aria-label="Ascolta">${ic('volume-2')}</button></div>`).join('')}</div>
+   <h3 style="margin-top:16px">Le lettere insolite</h3><ul class="sm"><li><b>ʉ</b>: una "u" detta con le labbra tirate, come per sorridere</li><li><b>ə</b>: "e" neutra, come nel napoletano "mammə"</li><li><b>ɛ</b>: "è" aperta · <b>ɔ</b>: "ò" aperta</li><li><b>aa, ii, ɔɔ…</b>: vocale doppia = tienila lunga</li><li><b>kh, ph, th</b>: k, p, t con un soffio d'aria (ph non è "f")</li></ul>
+   <p class="sm mu">La riga dorata è la pronuncia semplificata per italiani, senza accenti.</p>`),
+  lnext: () => A.lessonNext(), lnextItem: () => { A.audio.stop(); A.LP.li++; A.render(); }, lprev: () => { A.audio.stop(); A.LP.li = Math.max(0, A.LP.li - 1); A.render(); },
+  qplay: d => A.quizPlay(d.slow), qans: (d, el) => { const it = A.Q.items[A.Q.i]; if (A.Q.answered) { const o = it.opts[+d.i]; if (o && o.th) A.audio.play(o.th, { g: o.g }); return; } const ok = +d.i === it.ans; el.classList.add(ok ? 'right' : 'wrong'); if (!ok) { const r = document.querySelectorAll('#qopts .opt')[it.ans]; r && r.classList.add('right'); } A.quizAnswer(ok); },
   qskip: () => A.quizAnswer(false, true), qnext: () => A.quizNext(),
-  quizDone: () => { const Q = A.Q, r = { ok: Q.ok, tot: Q.items.length }; A.Q = null; if (Q.weekly) { A.st.weeklyTests.push({ date: today(), score: Math.round(r.ok / Math.max(1, r.tot) * 100) }); A.save(); } if (Q.onDone) Q.onDone(r); else { const h = host(); h && (h.innerHTML = ''); if (Q.weekly) A.render(); } },
+  quizDone: () => { const Q = A.Q, r = { ok: Q.ok, tot: Q.items.length }; Q.closed = true; A.Q = null; if (Q.weekly) { A.st.weeklyTests.push({ date: today(), score: Math.round(r.ok / Math.max(1, r.tot) * 100) }); A.save(); } if (Q.onDone) Q.onDone(r); else { const h = host(); h && (h.innerHTML = ''); if (Q.weekly) A.render(); } },
   quizAgain: () => { const Q = A.Q; A.Q = null; (A.lastRun || (() => { }))(); },
   flashFlip: () => { A.F.flip = true; const h = $('#lstep') || host(); h.innerHTML = A.flashHTML(); A.icons(); if (A.F.dir === 'it') { const p = A.ph(A.F.ids[A.F.i]); A.audio.play(p.th, { g: A.phGender(p) }); } },
   flashGrade: d => { const F = A.F, id = F.ids[F.i], g = +d.g; A.grade(id, g); A.rec('recall', g >= 2); A.day().did.review = true; if (g === 0 && !F.again.includes(id)) { F.again.push(id); F.ids.push(id); } F.i++; F.flip = false; const h = $('#lstep') || host(); h.innerHTML = A.flashHTML(); A.icons(); if (F.dir === 'th' && F.i < F.ids.length) { const p = A.ph(F.ids[F.i]); p && A.audio.play(p.th, { g: A.phGender(p) }); } },
-  flashDone: () => { const F = A.F; A.F = null; if (F.onDone) F.onDone(); else A.render(); },
+  flashDone: () => { const F = A.F; F.closed = true; A.F = null; if (F.onDone) F.onDone(); else A.render(); },
   r_due: () => { A.lastRun = A.act.r_due; runFlash(A.due().slice(0, 30), 'Ripasso del giorno', 'it'); },
   r_type: () => { A.lastRun = A.act.r_type; runQuiz(shuffle(seenPool()).slice(0, 10).map(A.mk.typeRom), 'Italiano → Thai'); },
   r_toit: () => { A.lastRun = A.act.r_toit; runFlash(shuffle(seenPool()).slice(0, 12), 'Thai → Italiano', 'th'); const p = A.ph(A.F && A.F.ids[0]); p && A.audio.play(p.th, { g: A.phGender(p) }); },
@@ -94,7 +104,9 @@ A.act = {
   l_mix: () => { A.lastRun = A.act.l_mix; const ids = shuffle(A.listenPool()); runQuiz([A.mk.number(), A.mk.meaning(ids[0]), A.mk.time(), A.mk.pair(), A.mk.meaning(ids[1]), A.mk.line(), A.mk.number(), A.mk.reply(ids[2]) || A.mk.meaning(ids[3]), A.mk.pair(), A.mk.line()], 'Mix di ascolto'); },
   l_shadow: () => { A.SH = { ids: shuffle(A.listenPool()).filter(id => A.ph(id).th).slice(0, 8), i: 0 }; const h = host(); h.innerHTML = A.shadowHTML(); A.icons(); h.scrollIntoView({ behavior: 'smooth' }); },
   shPlay: () => { const p = A.ph(A.SH.ids[A.SH.i]); A.audio.repeat(p.th, { g: A.phGender(p), slow: A.st.settings.diff === 'principiante' }); A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); },
-  shDone: () => { A.SH.i++; const h = host(); if (A.SH.i >= A.SH.ids.length) { h.innerHTML = '<div class="fb ok">Shadowing completato: 8 frasi ripetute.</div>'; A.SH = null; return; } h.innerHTML = A.shadowHTML(); A.icons(); },
+  shDone: () => A.act.shGo({ i: A.SH.i + 1 }), shPrev: () => A.act.shGo({ i: A.SH.i - 1 }),
+  shGo: d => { A.audio.stop(); A.SH.i = Math.max(0, +d.i); host().innerHTML = A.shadowHTML(); A.icons(); },
+  prGo: d => { const id = A.practiceIds()[+d.i]; if (id) { A.audio.stop(); A.PR.id = id; A.render(); } },
   prTab: d => { A.PR.tab = d.v; A.render(); },
   toneSeq: async () => { A.audio.stop(); const t = A.audio.token; for (const x of S.tones) { if (t !== A.audio.token) return; try { await A.audio.say(x.ex[0], { slow: true, g: 'f' }); } catch (e) { return; } await A.sleep(500); } },
   recStart: async (d, el) => {
@@ -109,7 +121,8 @@ A.act = {
   recCompare: async () => { const pr = document.getElementById('practice'), p = A.ph(pr.dataset.id); await A.audio.play(p.th, { g: A.phGender(p) }); await A.sleep(400); if (A.mic.url) new Audio(A.mic.url).play().catch(() => { }); },
   recog: (d, el) => {
     if (recogOn) { A.mic.stopRecognize(); return; }
-    const mode = A.mic.recognize((t, fin) => recogFeedback(t, fin), (state, reason) => {
+    const pid = document.getElementById('practice').dataset.id; /* se nel frattempo si cambia frase, il risultato vecchio non va mostrato */
+    const mode = A.mic.recognize((t, fin) => { const pr = document.getElementById('practice'); if (pr && pr.dataset.id === pid) recogFeedback(t, fin); }, (state, reason) => {
       recogOn = state === 'listening';
       el.innerHTML = recogOn ? ic('square') + ' Ferma' : ic('audio-lines') + ' Parla: cosa capisce il computer?'; A.icons();
       if (state === 'error' || (state === 'idle' && reason && reason !== 'stopped' && reason !== 'viewer_stopped')) { const o = document.getElementById('recogOut'); o && (o.innerHTML = `<div class="fb warn">Riconoscimento non disponibile o negato (${esc(reason || 'errore')}).</div>`); }
@@ -147,7 +160,7 @@ A.act = {
   cvTrans: d => { const x = A.CV.log[+d.i]; x.rev = true; if (A.CV.diff !== 'principiante') A.CV.res.hints++; A.cvRender(false); },
   cvPlay: d => { const x = A.CV.log[+d.i]; A.audio.play(x.L.th, { g: x.who === 'me' ? 'm' : A.CV.d.g, slow: A.cvSlow() }); },
   cvPlayLast: () => A.cvPlayLast(),
-  cvHelp: d => { const o = A.CV.d.nodes[A.CV.node].o[+d.i], L = A.line(o.t); A.CV.res.hints++; $('#cvArea').innerHTML = `<div class="card flat phr"><div class="lbl">Si dice così</div><div class="rom">${esc(A.rom(L.r))}</div><div class="itp">${esc(A.itp(L.r))}</div><div class="chips" style="margin:8px 0">${A.sylChips(L.r)}</div>${A.sayBtns(L.th, 'm', false)}<p class="sm mu">Ripetilo ad alta voce, poi conferma.</p><button class="btn pri" data-a="cvHelpGo" data-i="${d.i}">${ic('send')} L'ho detto</button></div>`; A.icons(); A.audio.play(L.th, { g: 'm', slow: true }); },
+  cvHelp: d => { const o = A.CV.d.nodes[A.CV.node].o[+d.i], L = A.line(o.t); A.CV.res.hints++; $('#cvArea').innerHTML = `<div class="card flat phr"><div class="lbl">Si dice così</div><div class="rom">${esc(A.rom(L.r))}</div><div class="itp">${esc(A.itp(L.r))}</div>${A.wordChips(L.r, null, 'm')}${A.sayBtns(L.th, 'm', false)}<p class="sm mu">Ripetilo ad alta voce, poi conferma.</p><button class="btn pri" data-a="cvHelpGo" data-i="${d.i}">${ic('send')} L'ho detto</button></div>`; A.icons(); A.audio.play(L.th, { g: 'm', slow: true }); },
   cvHelpGo: d => A.cvChoose(+d.i, 'con aiuto', true),
   cvVoice: (d, el) => {
     if (recogOn) { A.mic.stopRecognize(); return; }
@@ -171,7 +184,7 @@ A.forms = {
   cvType: () => { const v = $('#cvin').value.trim(); if (!v) return; const m = A.cvMatch(v); if (m.s >= 0.62) A.cvChoose(m.i, 'hai scritto', false, v); else { const n = A.CV.d.nodes[A.CV.node], L = m.i >= 0 ? A.line(n.o[m.i].t) : null; $('#cvMsg').innerHTML = `<div class="fb warn">Non riconosco questa risposta tra quelle previste dal dialogo.${L ? ` La più vicina è <b>${esc(A.rom(L.r))}</b> (${esc(L.it)}).` : ''} Riprova o usa le scelte.</div>`; } },
   aiForm: () => { const v = $('#aiin').value.trim(); if (v) A.aiTurn(v); },
   importForm: () => { try { const o = JSON.parse($('#imTxt').value); if (!o || !o.settings || !o.srs) throw 0; A.st = Object.assign(A.defState(), o); A.save(); A.closeModal(); A.applyTheme(); A.render(); A.toast('Progressi importati'); } catch (e) { A.toast('File non valido: non sembra un\'esportazione di Sawatdee.'); } },
-  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
+  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.LP = null; A.saveLP(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
 };
 A.act.csdAI = d => A.csdAI(d.q);
 A.changes = {
@@ -212,6 +225,7 @@ A.audio.init();
 A.onVoices = () => { if (A.view === 'impostazioni') A.render(); };
 A.onAI = () => { if (['conversazioni', 'dizionario', 'impostazioni'].includes(A.view)) A.render(); };
 const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'ai' ? h0 : 'dashboard';
+A.loadLP();
 A.render();
 A.initRemote(() => { A.applyTheme(); A.render(); A.toast('Progressi sincronizzati dal tuo account'); }).then(() => { if (A.view === 'impostazioni') A.render(); });
 }
