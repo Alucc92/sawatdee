@@ -131,6 +131,9 @@ label.f{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
 .ring{width:96px;height:96px;flex:none}
 .modal{position:fixed;inset:0;background:rgb(3 8 20/.6);display:grid;place-items:center;z-index:50;padding:16px}
 .modal>.card{width:min(560px,100%);max-height:90vh;overflow:auto}
+#micPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(420px,92vw);background:var(--sf);border:2px solid var(--ac);border-radius:16px;padding:12px 14px;z-index:55;box-shadow:0 8px 30px rgb(0 0 0/.4)}
+#micPill .bar{margin-top:8px;height:10px}#micPill.warn{border-color:var(--bad)}
+@media(min-width:901px){#micPill{bottom:24px}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;z-index:60;max-width:92vw;text-align:center}
 @media(min-width:901px){.toast{bottom:28px}}
 details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}

@@ -451,6 +451,7 @@ A.practiceHTML = id => {
    <button class="btn hide" data-a="recPlay" id="recPlay">${ic('play')} Riascoltami</button>
    <button class="btn hide" data-a="recCompare" id="recCmp">${ic('arrow-left-right')} Io + riferimento</button></div>
   <p class="xs mu" id="recNote">${M.inClaude ? 'In questa finestra il browser non dà accesso diretto al microfono per la registrazione. Puoi registrare un memo vocale con il telefono e caricarlo qui (resta solo nel browser), oppure usare la versione standalone.' : 'La registrazione resta solo in memoria in questa pagina: non viene salvata né inviata.'}</p>
+  ${canRec ? `<button class="btn sm ghost" data-a="micPick">${ic('settings-2')} Scegli il microfono</button>` : ''}
   <canvas class="wave hide" id="pitch" width="900" height="200" aria-label="Curva della tua intonazione"></canvas>
   <p class="xs mu hide" id="pitchNote">Linea colorata: la tua intonazione misurata dalla registrazione (approssimativa, Web Audio). Linea tratteggiata: forma <b>schematica ideale</b> dei toni, non una registrazione di un madrelingua. È un aiuto visivo, non un punteggio di pronuncia.</p>
   <div class="lbl">3 · Riconoscimento vocale (opzionale)</div>

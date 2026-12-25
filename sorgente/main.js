@@ -11,7 +11,8 @@ A.navHTML = () => {
     A.NAV.map(([k, n, i]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></a>`).join('');
   $('#bottom').innerHTML = A.BOTTOM.map(k => { if (k === 'altro') return `<a href="#" data-a="more" class="${['pronuncia', 'ascolto', 'dizionario', 'preferiti', 'progressi', 'impostazioni'].includes(cur) ? 'on' : ''}">${ic('menu')}<span>Altro</span></a>`; const n = A.NAV.find(x => x[0] === k); return `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(n[2])}<span>${n[0] === 'conversazioni' ? 'Parla' : n[1]}</span></a>`; }).join('');
 };
-const stopMic = () => { if (recogOn) { A.mic.cancel(); recogOn = false; } if (A.mic.rec) A.mic.stopRec(); };
+const stopMic = () => { if (recogOn || A.mic.rec || A.mic.opening) A.mic.cancel(); recogOn = false; };
+A.recIdle = () => { const b = document.getElementById('recBtn'); if (b) { b.innerHTML = ic('mic') + ' Registra di nuovo'; b.classList.remove('bad'); A.icons(); } };
 A.render = () => {
   const v = A.V[A.view] ? A.view : 'dashboard';
   const main = $('#main'); stopMic(); if (v !== 'lezione') A.lessonPark();
@@ -133,10 +134,15 @@ A.act = {
   toneSeq: async () => { A.audio.stop(); const t = A.audio.token; for (const x of S.tones) { if (t !== A.audio.token) return; try { await A.audio.say(x.ex[0], { slow: true, g: 'f' }); } catch (e) { return; } await A.sleep(500); } },
   recStart: async (d, el) => {
     const M = A.mic;
-    if (M.rec) { const b = await M.stopRec(); el.innerHTML = ic('mic') + ' Registra di nuovo'; el.classList.remove('bad'); A.icons(); if (b) analyze(b); return; }
-    if (recBusy) return; recBusy = true;
+    if (M.rec) {
+      const b = await M.stopRec(); A.recIdle(); if (b) analyze(b);
+      const n = document.getElementById('recNote'); if (n) n.innerHTML = b && M.recMax >= 0.01 ? 'Registrazione fatta: tocca "Riascoltami". Resta solo in questa pagina.' : `<span class="fb warn" style="display:block">La registrazione è quasi muta. Microfono in uso: ${esc(M.label)}. Se non è quello giusto, tocca "Scegli il microfono".</span>`;
+      return;
+    }
+    if (M.opening) { M.close(); A.recIdle(); return; }
+    if (recBusy) return; recBusy = true; if (recogOn) stopMic();
     try { await M.startRec(); el.innerHTML = ic('square') + ' Ferma registrazione'; el.classList.add('bad'); A.icons(); }
-    catch (e) { const n = document.getElementById('recNote'); n && (n.innerHTML = `<span class="fb warn" style="display:block">Il microfono non è disponibile qui (${esc(e && e.name || 'bloccato')}). ${M.inClaude ? 'Dentro Claude la registrazione diretta non è consentita: registra un memo vocale e caricalo con il pulsante accanto, oppure usa la versione standalone.' : 'Consenti il microfono nelle impostazioni del browser per questa pagina e riprova.'}</span>`); }
+    catch (e) { const n = document.getElementById('recNote'); n && !(e && e.name === 'cancelled') && (n.innerHTML = `<span class="fb warn" style="display:block">Il microfono non è disponibile qui (${esc(e && e.name || 'bloccato')}). ${M.inClaude ? 'Dentro Claude la registrazione diretta non è consentita: registra un memo vocale e caricalo con il pulsante accanto, oppure usa la versione standalone.' : 'Consenti il microfono nelle impostazioni del browser per questa pagina e riprova.'}</span>`); }
     recBusy = false;
   },
   recPlay: () => { if (A.mic.url) new Audio(A.mic.url).play().catch(() => { }); },
@@ -147,11 +153,18 @@ A.act = {
     const mode = A.mic.recognize((t, fin) => { const pr = document.getElementById('practice'); if (pr && pr.dataset.id === pid) recogFeedback(t, fin); }, (state, reason) => {
       recogOn = state === 'listening';
       el.innerHTML = recogOn ? ic('square') + ' Ferma' : ic('audio-lines') + ' Parla: cosa capisce il computer?'; A.icons();
-      if (state === 'error' || (state === 'idle' && reason && reason !== 'stopped' && reason !== 'viewer_stopped')) { const o = document.getElementById('recogOut'); if (o) { o.innerHTML = `<div class="fb warn">${esc(A.mic.errText(reason))}</div><button class="btn" style="margin-top:8px" data-a="recogRetry">${ic('rotate-ccw')} Riprova</button>`; A.icons(); } return; }
+      if (state === 'error' || (state === 'idle' && reason && reason !== 'stopped' && reason !== 'viewer_stopped')) { const o = document.getElementById('recogOut'); if (o) { o.innerHTML = `<div class="fb warn">${esc(A.mic.errText(reason))}</div><button class="btn" style="margin-top:8px" data-a="recogRetry">${ic('rotate-ccw')} Riprova</button>${navigator.mediaDevices && !A.mic.inClaude ? ` <button class="btn" style="margin-top:8px" data-a="micPick">${ic('mic')} Scegli il microfono</button>` : ''}`; A.icons(); } return; }
       if (!recogOn) { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); }
     });
     if (!mode) A.toast('Riconoscimento vocale non disponibile qui.');
   },
+  micPick: async () => {
+    stopMic(); A.recIdle(); let list = [];
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId)); } catch (e) { return A.toast(A.mic.errText(e && e.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture')); }
+    const cur = A.mic.device();
+    A.modal(`<div class="row sp"><h3>Scegli il microfono</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div><div class="list">${[{ deviceId: '', label: 'Quello predefinito del computer' }].concat(list).map(d => `<button class="li" data-a="micSet" data-id="${esc(d.deviceId)}">${ic(cur === d.deviceId ? 'circle-check' : 'circle')}<span class="grow">${esc(d.label || 'Microfono')}</span></button>`).join('')}</div><p class="sm mu">Dopo la scelta riprova: la barra deve muoversi mentre parli.</p>`);
+  },
+  micSet: d => { A.mic.device(d.id || null); A.mic.noTrack = false; A.closeModal(); A.toast('Microfono scelto: ora riprova'); },
   recogRetry: () => { const b = document.getElementById('recogBtn'); b && b.click(); },
   pronDone: () => { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); A.toast('Esercizio di pronuncia registrato'); },
   addCustom: () => A.customForm(),
