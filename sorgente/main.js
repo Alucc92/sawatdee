@@ -168,6 +168,8 @@ A.act = {
   micStop: () => { const b = document.getElementById('recBtn'); if (A.mic.sess) A.mic.stopRecognize(); else if (b && (A.mic.rec || A.mic.opening)) b.click(); else A.mic.close(); },
   recogRetry: () => { const b = document.getElementById('recogBtn'); b && b.click(); },
   pronDone: () => { A.st.stats.pron[1]++; A.st.stats.pron[0]++; A.save(); A.toast('Esercizio di pronuncia registrato'); },
+  syncNow: async () => { await A.gsync.sync(); A.toast(A.gsync.err ? A.gsync.errText(A.gsync.err) : 'Progressi sincronizzati'); },
+  syncOff: () => { A.gsync.disconnect(); A.render(); A.toast('Dispositivo scollegato: i progressi restano qui'); },
   addCustom: () => A.customForm(),
   saveAI: () => { const x = A.lastAI; if (!x) return; if (!A.st.custom.find(c => c.id === x.id)) { A.st.custom.push(x); A.introduce(x.id); A.st.srs[x.id].due = today(); } A.save(); A.toast('Salvata nel dizionario e messa in ripasso'); },
   studyList: d => { const ids = d.l === 'fav' ? A.st.fav : (A.st.cols[d.l] || []); A.go('ripasso'); runFlash(ids.slice(), d.l === 'fav' ? 'Preferiti' : d.l, 'it'); },
@@ -186,7 +188,7 @@ A.act = {
   importPaste: () => A.modal(`<div class="row sp"><h3>Importa progressi</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div><form data-f="importForm" class="stack"><label class="f" for="imTxt">Incolla qui il contenuto del file JSON esportato</label><textarea id="imTxt" required></textarea><p class="sm" style="color:var(--bad)">Attenzione: sostituisce tutti i progressi attuali.</p><button class="btn pri" type="submit">${ic('upload')} Importa</button></form>`),
   backup: async () => { try { localStorage.setItem('sawatdee.backup', JSON.stringify({ at: Date.now(), state: A.st })); } catch (e) { } let cloud = false; try { cloud = await A.backupRemote(); } catch (e) { } A.toast(cloud ? 'Backup creato (nel tuo spazio Claude e in questo browser)' : 'Backup creato in questo browser'); },
   restore: async () => { let b = null; try { b = await A.restoreRemote(); } catch (e) { } if (!b) { try { b = JSON.parse(localStorage.getItem('sawatdee.backup') || 'null'); } catch (e) { } } if (!b) return A.toast('Nessun backup trovato'); A.pendingRestore = b.state; A.modal(`<h3>Ripristinare il backup?</h3><p>Backup del ${esc(new Date(b.at).toLocaleString('it-IT'))}. I progressi attuali verranno sostituiti.</p><div class="row"><button class="btn pri" data-a="doRestore">${ic('archive-restore')} Ripristina</button><button class="btn" data-a="closeModal">Annulla</button></div>`); },
-  doRestore: () => { A.st = Object.assign(A.defState(), A.pendingRestore); A.save(); A.closeModal(); A.applyTheme(); A.render(); A.toast('Backup ripristinato'); },
+  doRestore: () => { A.st = Object.assign(A.defState(), A.pendingRestore, { resetAt: A.st.resetAt }); A.save(); A.closeModal(); A.applyTheme(); A.render(); A.toast('Backup ripristinato'); },
   reset: () => A.modal(`<h3>Azzerare tutti i progressi?</h3><p>Lezioni, ripassi, statistiche, preferiti ed espressioni personali verranno cancellati${A.hasCloud() ? ' anche dal salvataggio nel tuo account Claude' : ''}. Esporta prima un backup se vuoi tenerli.</p><form data-f="resetForm" class="stack"><label class="f" for="rsTxt">Scrivi AZZERA per confermare</label><input type="text" id="rsTxt" autocomplete="off"><div class="row"><button class="btn bad" type="submit">${ic('trash-2')} Azzera</button><button class="btn" type="button" data-a="closeModal">Annulla</button></div></form>`),
   cvRomance: () => { A.CS.romance = !A.CS.romance; A.render(); }, cvSel: d => { A.CS.char = d.v; A.render(); }, cvDiff: d => { A.CS.diff = d.v; A.st.settings.diff = d.v; A.save(); A.render(); },
   cvSpeed: d => { A.CS.speed = d.v; A.render(); }, cvTr: d => { A.CS.tr = d.v; A.render(); }, cvHints: d => { A.CS.hints = d.v === 'true'; A.render(); }, cvLen: d => { A.CS.len = +d.v; A.render(); },
@@ -220,8 +222,13 @@ A.forms = {
   newcol: () => { const n = $('#newcol').value.trim(); if (!n || A.st.cols[n]) return; A.st.cols[n] = []; A.save(); A.render(); },
   cvType: () => { const v = $('#cvin').value.trim(); if (!v) return; const m = A.cvMatch(v); if (m.s >= 0.62) A.cvChoose(m.i, 'hai scritto', false, v); else { const n = A.CV.d.nodes[A.CV.node], L = m.i >= 0 ? A.line(n.o[m.i].t) : null; $('#cvMsg').innerHTML = `<div class="fb warn">Non riconosco questa risposta tra quelle previste dal dialogo.${L ? ` La più vicina è <b>${esc(A.rom(L.r))}</b> (${esc(L.it)}).` : ''} Riprova o usa le scelte.</div>`; } },
   aiForm: () => { const v = $('#aiin').value.trim(); if (v) A.aiTurn(v); },
-  importForm: () => { try { const o = JSON.parse($('#imTxt').value); if (!o || !o.settings || !o.srs) throw 0; A.st = Object.assign(A.defState(), o); A.save(); A.closeModal(); A.applyTheme(); A.render(); A.toast('Progressi importati'); } catch (e) { A.toast('File non valido: non sembra un\'esportazione di Sawatdee.'); } },
-  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.LP = null; A.saveLP(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
+  syncForm: async () => {
+    const out = $('#syOut'), t = $('#syTok').value.trim(); if (!t) return; out.innerHTML = '<p class="sm mu">Mi collego a GitHub…</p>';
+    try { const found = await A.gsync.connect(t, $('#syGist').value); A.render(); A.toast(found ? 'Collegato: progressi uniti' : 'Collegato: ora fai lo stesso sull\'altro dispositivo'); }
+    catch (e) { const o = $('#syOut') || out; o.innerHTML = `<div class="fb warn">${esc(A.gsync.errText((e && e.code) || (e && e.message) || 'errore'))}</div>`; }
+  },
+  importForm: () => { try { const o = JSON.parse($('#imTxt').value); if (!o || !o.settings || !o.srs) throw 0; A.st = Object.assign(A.defState(), o, { resetAt: A.st.resetAt }); A.save(); A.closeModal(); A.applyTheme(); A.render(); A.toast('Progressi importati'); } catch (e) { A.toast('File non valido: non sembra un\'esportazione di Sawatdee.'); } },
+  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.LP = null; A.saveLP(); if (A.gsync.cfg) A.st.resetAt = Date.now(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
 };
 A.act.csdAI = d => A.csdAI(d.q);
 A.changes = {
@@ -264,5 +271,6 @@ A.onAI = () => { if (['conversazioni', 'dizionario', 'impostazioni'].includes(A.
 const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'ai' ? h0 : 'dashboard';
 A.loadLP();
 A.render();
+A.gsync.init();
 A.initRemote(() => { A.applyTheme(); A.render(); A.toast('Progressi sincronizzati dal tuo account'); }).then(() => { if (A.view === 'impostazioni') A.render(); });
 }

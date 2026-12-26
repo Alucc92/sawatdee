@@ -135,9 +135,9 @@ A.sync = { mode: 'locale', last: null, err: null };
 function merge(base, x) { if (!x || typeof x !== 'object') return base; for (const k in base) if (x[k] !== undefined) { if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && typeof x[k] === 'object' && !Array.isArray(x[k])) base[k] = merge(base[k], x[k]); else base[k] = x[k]; } for (const k in x) if (!(k in base)) base[k] = x[k]; /* giorni, lezioni, ripassi: chiavi che lo stato vuoto non ha */ return base; }
 A.loadLocal = () => { try { const s = localStorage.getItem(KEY); if (s) A.st = merge(A.defState(), JSON.parse(s)); } catch (e) { } };
 let saveT = null, db = null, uid = null, writing = false, dirty = false;
+A.persist = () => { try { localStorage.setItem(KEY, JSON.stringify(A.st)); } catch (e) { } };
 A.save = () => {
-  A.st.updatedAt = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(A.st)); } catch (e) { }
+  A.st.updatedAt = Date.now(); A.persist(); if (A.gsync) A.gsync.soon();
   dirty = true; clearTimeout(saveT); saveT = setTimeout(pushRemote, 2500);
 };
 async function pushRemote() {
