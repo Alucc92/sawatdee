@@ -2,11 +2,11 @@
 {
 const S = window.SW, { esc, ic, today, shuffle, pick, $ } = A;
 A.view = 'dashboard';
-const VIEWS = A.NAV.map(n => n[0]).concat(['lezione', 'ai']);
+const VIEWS = A.NAV.map(n => n[0]).concat(['lezione', 'ai', 'scheda']);
 
 A.applyTheme = () => { const t = A.st.settings.theme; document.documentElement.style.colorScheme = t === 'auto' ? 'light dark' : t; };
 A.navHTML = () => {
-  const cur = A.view === 'lezione' ? 'lezioni' : A.view === 'ai' ? 'conversazioni' : A.view;
+  const cur = A.view === 'lezione' || A.view === 'scheda' ? 'lezioni' : A.view === 'ai' ? 'conversazioni' : A.view;
   $('#side').innerHTML = `<div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#0f3b44"/><path d="M8 26 V17 l9-7 9 7 v9" fill="none" stroke="#5eead4" stroke-width="2.2"/><path d="M13 17 l4-9 4 9" fill="none" stroke="#e9c46a" stroke-width="2"/></svg><div>Sawatdee<small>My Thai Journey</small></div></div>` +
     A.NAV.map(([k, n, i]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></a>`).join('');
   $('#bottom').innerHTML = A.BOTTOM.map(k => { if (k === 'altro') return `<a href="#" data-a="more" class="${['pronuncia', 'ascolto', 'dizionario', 'preferiti', 'progressi', 'impostazioni'].includes(cur) ? 'on' : ''}">${ic('menu')}<span>Altro</span></a>`; const n = A.NAV.find(x => x[0] === k); return `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(n[2])}<span>${n[0] === 'conversazioni' ? 'Parla' : n[1]}</span></a>`; }).join('');
@@ -26,11 +26,11 @@ A.render = () => {
 A.go = v => {
   if (v === 'continue') { const n = A.nextLesson(); if ((A.due().length && !A.day().did.review) || !n) { A.go('ripasso'); setTimeout(() => A.act.r_due && A.due().length && A.act.r_due(), 0); return; } return A.startLesson(n.d); }
   A.audio.stop(); A.view = v; A.Q = A.view === 'lezione' ? A.Q : null; A.F = A.view === 'lezione' ? A.F : null; A.SH = null;
-  const h = v === 'lezione' ? 'lezioni' : v === 'ai' ? 'conversazioni' : v;
+  const h = v === 'lezione' || v === 'scheda' ? 'lezioni' : v === 'ai' ? 'conversazioni' : v;
   if (location.hash.slice(1) !== h) { A.skipHash = true; location.hash = h; }
   A.render(); window.scrollTo(0, 0); const m = $('#main'); m && m.focus({ preventScroll: true });
 };
-addEventListener('hashchange', () => { if (A.skipHash) { A.skipHash = false; return; } const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== A.view && !(h === 'lezioni' && A.view === 'lezione') && !(h === 'conversazioni' && A.view === 'ai')) { A.view = h; A.Q = null; A.F = null; A.render(); } });
+addEventListener('hashchange', () => { if (A.skipHash) { A.skipHash = false; return; } const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== A.view && !(h === 'lezioni' && ['lezione', 'scheda'].includes(A.view)) && !(h === 'conversazioni' && A.view === 'ai')) { A.view = h; A.Q = null; A.F = null; A.render(); } });
 
 /* Sessioni di esercizio fuori dalle lezioni */
 const host = () => $('#qhost');
@@ -104,10 +104,12 @@ A.act = {
     if (g || !again) { A.grade(id, g); A.rec('recall', g >= 2); }
     if (g === 0) { if (!again) F.again.push(id); F.ids.splice(Math.min(F.i + 4, F.ids.length), 0, id); } /* torna dopo tre schede, finché non la ricordi */
     else if (!again) F.known++;
-    F.i++; F.flip = false; F.hint = false; F.heard = null; if (F.i >= F.ids.length && F.dir === 'mix') { A.day().did.review = true; A.save(); } showFlash();
+    F.i++; F.flip = false; F.hint = false; F.heard = null; if (F.i >= F.ids.length && F.dir === 'mix') { A.day().did[F.words ? 'words' : 'review'] = true; A.save(); } showFlash();
   },
   flashDone: () => { const F = A.F; F.closed = true; A.F = null; if (F.onDone) F.onDone(); else A.render(); },
   r_due: () => { A.lastRun = A.act.r_due; runFlash(A.due().slice(0, 20), 'Ripasso di oggi', 'mix'); },
+  r_words: () => { if (A.view !== 'ripasso') A.go('ripasso'); A.lastRun = A.act.r_words; runFlash(A.wordsDue(), 'Parole singole', 'mix'); if (A.F) A.F.words = true; },
+  sheet: d => { A.SD = +d.d; A.go('scheda'); },
   r_today: () => { A.lastRun = A.act.r_today; runFlash(shuffle(A.todayIds()), 'Le frasi di oggi', 'it'); },
   reviewGo: () => { A.go('ripasso'); A.act.r_due(); }, todayGo: () => { A.go('ripasso'); A.act.r_today(); },
   r_type: () => { A.lastRun = A.act.r_type; runQuiz(shuffle(seenPool()).slice(0, 10).map(A.mk.typeRom), 'Italiano → Thai'); },
@@ -269,7 +271,7 @@ A.applyTheme();
 A.audio.init();
 A.onVoices = () => { if (A.view === 'impostazioni') A.render(); };
 A.onAI = () => { if (['conversazioni', 'dizionario', 'impostazioni'].includes(A.view)) A.render(); };
-const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'ai' ? h0 : 'dashboard';
+const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'scheda' && h0 !== 'ai' ? h0 : 'dashboard';
 A.loadLP();
 const recover = () => { if (A.recoverLessons()) { A.render(); A.toast('Lezioni 1 e 2 segnate come fatte: le frasi sono nel ripasso di oggi'); } };
 if (!A.mic.inClaude) A.recoverLessons();

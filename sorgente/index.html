@@ -143,6 +143,20 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .lesson-day{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px;background:var(--sf2);border:1.5px solid transparent;text-align:left;min-height:110px}
 .lesson-day.done{border-color:var(--ok)}.lesson-day.next{border-color:var(--gd)}
 .lesson-day.soon{opacity:.6}
+/* Scheda della lezione: a schermo segue il tema, su carta diventa un foglio A4 bianco */
+.sheet table{width:100%;border-collapse:collapse;margin-bottom:18px}.sheet th{text-align:left;font-size:13px;color:var(--mu)}.sheet th,.sheet td{padding:8px 8px 8px 0;border-bottom:1px solid var(--ln);vertical-align:middle}
+.sheet b{color:var(--ac)}.sheet .shr{display:flex;gap:10px;align-items:center}.sheet td .shr span{display:block;font-size:14px;color:var(--gd)}.shday{font-weight:800;font-size:14px;color:var(--gd)}
+.sheet .shp1{color:var(--gd);font-weight:600}.shit{font-weight:800}.shit em{font-weight:600;font-size:13px;color:var(--mu)}.shf{padding:12px 0;border-bottom:1px solid var(--ln)}.shf .shr{align-items:flex-start}
+.shu{font-size:14px;margin-top:4px;color:var(--mu)}.shu i{margin:0 6px;font-style:normal}.shhow{padding-left:20px;font-size:14px;color:var(--mu)}.sheet footer{font-size:13px;color:var(--mu);margin-top:14px}
+.shw,.shline{display:none}
+@media(max-width:600px){.sheet .shth{display:none}}
+@page{size:A4;margin:13mm 14mm}
+@media print{
+ :root{color-scheme:light!important}body{background:#fff;font-size:11pt;line-height:1.35}nav,.noprint,#micPill,.toast{display:none!important}#app{display:block}main{padding:0;max-width:none}
+ .sheet{break-after:page}.sheet:last-child{break-after:auto}.sheet h2{font-size:22pt;margin:0}.sheet header p{margin:1mm 0 2mm}.shhow{margin:0 0 4mm;font-size:9.5pt}.sheet h3{font-size:13pt;margin:0 0 1mm}
+ .sheet .shth{display:table-cell;font-size:12.5pt}.sheet .shw{display:table-cell;width:34%}.sheet td{padding:1.2mm 3mm 1.2mm 0;border-color:#aab4c0}.sheet td:first-child{width:27%}.sheet td .shr span{font-size:9.5pt}.sheet tr,.shf{break-inside:avoid}.sheet h3{break-after:avoid}
+ .shp{break-before:page}.shf{padding:2.2mm 0 0;border:0}.shu{font-size:9.5pt;margin-top:.6mm}.shline{display:block;height:8mm;border-bottom:1px solid #aab4c0}.sheet footer{font-size:8.5pt;margin-top:4mm;break-inside:avoid}
+}
 .hide{display:none!important}
 svg.fill{fill:var(--gd);color:var(--gd)}
 .scroll{overflow-x:auto}
@@ -165,6 +179,7 @@ kbd{font:inherit;font-size:13px;padding:1px 6px;border-radius:6px;background:var
 <script src="core.js"></script>
 <script src="sync.js"></script>
 <script src="views.js"></script>
+<script src="scheda.js"></script>
 <script src="convo.js"></script>
 <script src="main.js"></script>
 </body>

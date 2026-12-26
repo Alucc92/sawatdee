@@ -149,6 +149,20 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .lesson-day{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px;background:var(--sf2);border:1.5px solid transparent;text-align:left;min-height:110px}
 .lesson-day.done{border-color:var(--ok)}.lesson-day.next{border-color:var(--gd)}
 .lesson-day.soon{opacity:.6}
+/* Scheda della lezione: a schermo segue il tema, su carta diventa un foglio A4 bianco */
+.sheet table{width:100%;border-collapse:collapse;margin-bottom:18px}.sheet th{text-align:left;font-size:13px;color:var(--mu)}.sheet th,.sheet td{padding:8px 8px 8px 0;border-bottom:1px solid var(--ln);vertical-align:middle}
+.sheet b{color:var(--ac)}.sheet .shr{display:flex;gap:10px;align-items:center}.sheet td .shr span{display:block;font-size:14px;color:var(--gd)}.shday{font-weight:800;font-size:14px;color:var(--gd)}
+.sheet .shp1{color:var(--gd);font-weight:600}.shit{font-weight:800}.shit em{font-weight:600;font-size:13px;color:var(--mu)}.shf{padding:12px 0;border-bottom:1px solid var(--ln)}.shf .shr{align-items:flex-start}
+.shu{font-size:14px;margin-top:4px;color:var(--mu)}.shu i{margin:0 6px;font-style:normal}.shhow{padding-left:20px;font-size:14px;color:var(--mu)}.sheet footer{font-size:13px;color:var(--mu);margin-top:14px}
+.shw,.shline{display:none}
+@media(max-width:600px){.sheet .shth{display:none}}
+@page{size:A4;margin:13mm 14mm}
+@media print{
+ :root{color-scheme:light!important}body{background:#fff;font-size:11pt;line-height:1.35}nav,.noprint,#micPill,.toast{display:none!important}#app{display:block}main{padding:0;max-width:none}
+ .sheet{break-after:page}.sheet:last-child{break-after:auto}.sheet h2{font-size:22pt;margin:0}.sheet header p{margin:1mm 0 2mm}.shhow{margin:0 0 4mm;font-size:9.5pt}.sheet h3{font-size:13pt;margin:0 0 1mm}
+ .sheet .shth{display:table-cell;font-size:12.5pt}.sheet .shw{display:table-cell;width:34%}.sheet td{padding:1.2mm 3mm 1.2mm 0;border-color:#aab4c0}.sheet td:first-child{width:27%}.sheet td .shr span{font-size:9.5pt}.sheet tr,.shf{break-inside:avoid}.sheet h3{break-after:avoid}
+ .shp{break-before:page}.shf{padding:2.2mm 0 0;border:0}.shu{font-size:9.5pt;margin-top:.6mm}.shline{display:block;height:8mm;border-bottom:1px solid #aab4c0}.sheet footer{font-size:8.5pt;margin-top:4mm;break-inside:avoid}
+}
 .hide{display:none!important}
 svg.fill{fill:var(--gd);color:var(--gd)}
 .scroll{overflow-x:auto}
@@ -164,7 +178,7 @@ kbd{font:inherit;font-size:13px;padding:1px 6px;border-radius:6px;background:var
 </div>
 <div id="layer"></div>
 <script src="lucide.min.js"></script>
-<script>window.SW_VERSION='26/12/2026 14:16'</script>
+<script>window.SW_VERSION='26/12/2026 14:41'</script>
 <script>
 /* Sawatdee — database delle espressioni.
    Formato romanizzazione: sillabe separate da spazio o "-", tono come lettera MAIUSCOLA finale:
@@ -1274,7 +1288,9 @@ Object.assign(A, { $, esc, today, addDays, daysBetween, shuffle, pick, sleep, ds
 /* ── Espressioni ── */
 const PH = {}; S.phrases.forEach(p => PH[p.id] = p);
 A.PH = PH;
-A.ph = id => PH[id] || (A.st && A.st.custom.find(c => c.id === id)) || null;
+/* Parola singola come scheda di ripasso: id "w:" + romanizzazione (vedi scheda.js) */
+const WP = {}, wordPh = id => { if (typeof id !== 'string' || !id.startsWith('w:')) return null; const g = GL[id.slice(2)]; return g ? WP[id] || (WP[id] = { id, word: true, r: id.slice(2), th: g.th, it: g.it, sp: /^kha[FH]$/.test(id.slice(2)) ? 'lei' : undefined }) : null; };
+A.ph = id => PH[id] || wordPh(id) || (A.st && A.st.custom.find(c => c.id === id)) || null;
 A.allPhrases = () => S.phrases.concat(A.st ? A.st.custom : []);
 A.line = x => typeof x === 'string' ? (A.ph(x) ? { th: A.ph(x).th, r: A.ph(x).r, it: A.ph(x).it, id: x } : { th: '', r: '', it: x }) : { th: x[0], r: x[1], it: x[2] };
 
@@ -1383,7 +1399,7 @@ A.randPrice = () => { const t = Math.random(); if (t < .3) return 10 + Math.floo
 const KEY = 'sawatdee.v1';
 A.defState = () => ({ v: 1, updatedAt: 0, created: today(),
   settings: { name: 'Alessandro', goal: 20, theme: 'dark', engine: 'auto', voiceF: '', voiceM: '', rateN: 0.95, rateS: 0.6, diff: 'principiante', thai: false, speed: 'auto' },
-  days: {}, lessons: {}, srs: {}, mistakes: {},
+  days: {}, lessons: {}, srs: {}, wsrs: {}, mistakes: {},
   stats: { listen: [0, 0], recall: [0, 0], numbers: [0, 0], conv: [0, 0], pron: [0, 0], speed: [0, 0], scen: 0 },
   conv: [], fav: [], cols: { 'Bangkok': [], 'Dating': [], 'Messaggi romantici': [], 'Ristoranti': [], 'Hotel': [], 'Espressioni quotidiane': [], 'Numeri': [], 'Sentite da amici thai': [], 'Da memorizzare': [] },
   custom: [], challenges: {}, weeklyTests: [] });
@@ -1442,8 +1458,9 @@ A.totalMin = () => Math.round(Object.values(A.st.days).reduce((a, d) => a + (d.s
 
 /* ── Ripetizione spaziata (5 livelli) ── */
 A.GRADES = ['Non la ricordo', 'Difficile', 'Abbastanza facile', 'Facile', 'Imparata'];
-A.card = id => A.st.srs[id];
-A.introduce = id => { if (!A.st.srs[id]) { A.st.srs[id] = { e: 2.5, i: 0, due: today(), r: 0, l: 0, ok: 0, ko: 0, seen: today(), last: '' }; A.save(); } };
+const deck = id => String(id).startsWith('w:') ? A.st.wsrs : A.st.srs; /* parole e frasi: stesse regole, mazzi separati */
+A.card = id => deck(id)[id];
+A.introduce = id => { if (!deck(id)[id]) { deck(id)[id] = { e: 2.5, i: 0, due: today(), r: 0, l: 0, ok: 0, ko: 0, seen: today(), last: '' }; A.save(); } };
 /* Prossimo intervallo in giorni per ogni voto (usato sia per votare sia per mostrarlo sui pulsanti) */
 A.nextStep = (c, g) => {
   const early = c.due > today() && c.i > 0; /* rivista prima della scadenza: non allunga l'intervallo */
@@ -1455,8 +1472,8 @@ A.nextStep = (c, g) => {
   return { i: c.i ? Math.round(c.i * c.e * 1.3) : 3, e: c.e + 0.1 };
 };
 A.grade = (id, g) => {
-  A.introduce(id); const c = A.st.srs[id], n = A.nextStep(c, g);
-  if (g === 0) { c.l++; c.ko++; A.st.mistakes[id] = (A.st.mistakes[id] || 0) + 1; } else c.ok++;
+  A.introduce(id); const c = A.card(id), n = A.nextStep(c, g);
+  if (g === 0) { c.l++; c.ko++; if (deck(id) === A.st.srs) A.st.mistakes[id] = (A.st.mistakes[id] || 0) + 1; } else c.ok++;
   c.i = n.i; c.e = n.e; c.r++; c.last = today(); if (!n.keep) c.due = addDays(today(), c.i); A.save();
 };
 A.inDays = n => n <= 0 ? 'oggi' : n === 1 ? 'domani' : 'tra ' + n + ' giorni';
@@ -1742,7 +1759,7 @@ A.mergeStates = (base, l, r) => {
   const out = map(b0, l, r, pick3);
   out.days = map(b0.days, l.days, r.days, (b, x, y) => ({ sec: num(b && b.sec, x.sec, y.sec), n: num(b && b.n, x.n, y.n), ok: num(b && b.ok, x.ok, y.ok), did: map(b && b.did, x.did, y.did, (c, p, q) => p || q) }));
   out.lessons = map(b0.lessons, l.lessons, r.lessons, lesson);
-  out.srs = map(b0.srs, l.srs, r.srs, card);
+  out.srs = map(b0.srs, l.srs, r.srs, card); out.wsrs = map(b0.wsrs, l.wsrs, r.wsrs, card);
   out.mistakes = map(b0.mistakes, l.mistakes, r.mistakes, num);
   out.stats = map(b0.stats, l.stats, r.stats, nums);
   out.challenges = map(b0.challenges, l.challenges, r.challenges, pick3);
@@ -1778,7 +1795,7 @@ const apply = (snap, merged) => {
   const before = stable(core(A.st)); A.st = eq(snap, A.st) ? merged : A.mergeStates(snap, clone(A.st), merged);
   A.persist(); if (before === stable(core(A.st))) return;
   A.applyTheme(); /* non si ridisegna un esercizio in corso: i dati nuovi ci sono già */
-  const act = document.activeElement, idle = ['dashboard', 'lezioni', 'preferiti', 'progressi', 'ripasso', 'impostazioni'].includes(A.view) && !A.F && !A.Q && !document.querySelector('#layer .modal') && !(act && /INPUT|TEXTAREA|SELECT/.test(act.tagName));
+  const act = document.activeElement, idle = ['dashboard', 'lezioni', 'preferiti', 'progressi', 'ripasso', 'impostazioni', 'scheda'].includes(A.view) && !A.F && !A.Q && !document.querySelector('#layer .modal') && !(act && /INPUT|TEXTAREA|SELECT/.test(act.tagName));
   if (idle) A.render();
 };
 Y.sync = async () => {
@@ -2000,6 +2017,7 @@ A.todayGoals = () => {
   return [
     { t: next ? `Completa la lezione del giorno ${next.d}` : 'Ripeti una lezione a scelta', done: !!d.did.lesson, go: 'continue' },
     { t: due ? `Ripassa le espressioni in scadenza (${due})` : 'Ripasso del giorno', done: !!d.did.review || !due, go: 'ripasso' },
+    ...(A.wordsSeen().length ? [{ t: 'Ripassa le parole singole', done: !!d.did.words || !A.wordsDue().length, go: 'ripasso' }] : []),
     { t: 'Un giro di numeri e prezzi', done: !!d.did.numbers, go: 'ascolto' },
     { t: 'Una conversazione simulata', done: !!d.did.conv, go: 'conversazioni' },
     { t: `Raggiungi ${A.st.settings.goal} minuti di studio`, done: d.sec / 60 >= A.st.settings.goal, go: 'continue' }
@@ -2059,6 +2077,7 @@ A.V.lezione = () => {
   const P = A.LP; if (!P) return A.V.lezioni();
   const [k, name] = P.steps[P.si];
   const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
+  <button class="btn sm" style="margin-top:10px" data-a="sheet" data-d="${P.l.d}">${ic('file-text')} Parole e frasi della lezione</button>
   <div class="phases" id="phases" role="group" aria-label="Passi della lezione">${P.steps.map((s, i) => `<button class="btn sm ${i === P.si ? 'on' : ''}" data-a="lgo" data-i="${i}" ${i === P.si ? 'aria-current="step"' : ''} ${i > P.max ? 'disabled' : ''}>${i < P.max && i !== P.si ? ic('check') : ''}${i + 1}. ${s[1]}</button>`).join('')}</div>
   <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>${A.st.lessons[P.l.d] && A.st.lessons[P.l.d].done ? '' : `<p><button class="btn sm ghost" data-a="lknown">${ic('check')} La so già, mettila nel ripasso</button></p>`}`;
   return head + `<div id="lstep">${A.lessonStep(k)}</div>`;
@@ -2192,16 +2211,17 @@ A.startFlash = (ids, title, onDone, embed) => { A.F = { ids, i: 0, flip: false, 
 A.flashDir = id => { const p = A.ph(id), c = A.card(id), d = A.F.dir || 'it'; return A.hearOnly(p) ? 'th' : d !== 'mix' ? d : c && c.r % 3 === 2 ? 'th' : 'it'; };
 A.flashHTML = () => {
   const F = A.F; if (!F) return '';
-  if (F.i >= F.ids.length) return `<div class="card fade"><h2>${esc(F.title)} completato</h2><p>Ricordate al primo colpo: <b>${F.known} su ${F.total}</b>. Quelle sbagliate tornano domani, le altre sempre più di rado.</p><button class="btn pri" data-a="flashDone">${ic('arrow-right')} ${F.embed ? 'Avanti' : 'Fine'}</button>${!F.embed && A.nextLesson() && !A.day().did.lesson ? ` <button class="btn" data-a="lesson" data-d="${A.nextLesson().d}">${ic('book-open')} Vai alla lezione nuova</button>` : ''}</div>`;
+  if (F.i >= F.ids.length) return `<div class="card fade"><h2>${esc(F.title)} completato</h2><p>Ricordate al primo colpo: <b>${F.known} su ${F.total}</b>. Quelle sbagliate tornano domani, le altre sempre più di rado.</p><button class="btn pri" data-a="flashDone">${ic('arrow-right')} ${F.embed ? 'Avanti' : 'Fine'}</button>${!F.embed && !F.words && A.wordsDue().length ? ` <button class="btn gold" data-a="r_words">${ic('type')} Ora le parole singole (${A.wordsDue().length})</button>` : ''}${!F.embed && A.nextLesson() && !A.day().did.lesson ? ` <button class="btn" data-a="lesson" data-d="${A.nextLesson().d}">${ic('book-open')} Vai alla lezione nuova</button>` : ''}</div>`;
   const id = F.ids[F.i], p = A.ph(id); if (!p) { F.i++; return A.flashHTML(); }
   const dir = A.flashDir(id), M = A.mic, canRecog = M.inClaude ? !!M.dict : !!M.native, c = A.card(id) || { e: 2.5, i: 0, due: today() };
+  const ex = p.word && F.flip ? A.wordExample(id) : null;
   const u = A.units(p.r, id), sug = F.heard ? (F.heard.s >= .8 ? 2 : F.heard.s >= .5 ? 1 : 0) : -1;
   return `<div class="card fade"><div class="row sp"><span class="pill">${esc(F.title)} · ${F.i + 1}/${F.ids.length}</span>${A.tagsFor(p)}</div>
   <div style="text-align:center;padding:26px 0 10px">
-   ${dir === 'it' ? `<div class="mu sm">Dillo in thai ad alta voce, prima di guardare</div><div style="font-size:28px;font-weight:800">${esc(p.it)}</div>` : `<div class="mu sm">Ascolta e ricorda il significato</div><button class="btn pri big" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" style="margin-top:8px">${ic('volume-2')} Ascolta</button>`}
+   ${dir === 'it' ? `<div class="mu sm">${p.word ? 'Come si dice questa parola? Dilla ad alta voce' : 'Dillo in thai ad alta voce, prima di guardare'}</div><div style="font-size:28px;font-weight:800">${esc(p.it)}</div>` : `<div class="mu sm">Ascolta e ricorda il significato</div><button class="btn pri big" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" style="margin-top:8px">${ic('volume-2')} Ascolta</button>`}
   </div>
   ${F.hint && !F.flip ? `<p style="text-align:center">Comincia con <b style="color:var(--ac)">${esc(A.rom(u[0].r))}</b>${u[0].it ? ` (${esc(u[0].it)})` : ''}</p>` : ''}
-  ${F.flip ? `<div class="fade" style="text-align:center">${F.heard ? `<div class="fb ${sug === 2 ? 'ok' : 'warn'}" style="margin-bottom:12px">Ho sentito: ${esc(A.romThai(F.heard.t) || F.heard.t)}</div>` : ''}<div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0">${A.wordChips(p.r, id, A.phGender(p)).replace('class="words"', 'class="words" style="justify-content:center"')}${A.toneKey()}</div>${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
+  ${F.flip ? `<div class="fade" style="text-align:center">${F.heard ? `<div class="fb ${sug === 2 ? 'ok' : 'warn'}" style="margin-bottom:12px">Ho sentito: ${esc(A.romThai(F.heard.t) || F.heard.t)}</div>` : ''}<div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0">${A.wordChips(p.r, id, A.phGender(p)).replace('class="words"', 'class="words" style="justify-content:center"')}${A.toneKey()}</div>${ex ? `<div class="fb info" style="margin-bottom:12px"><span class="sm">La trovi qui:</span> <b style="color:var(--ac)">${esc(A.rom(ex.r))}</b> <span class="sm">${esc(ex.it)}</span> <button class="btn icon sm" data-a="say" data-th="${esc(ex.th)}" data-g="${A.phGender(ex)}" aria-label="Ascolta la frase">${ic('volume-2')}</button></div>` : ''}${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
    <div class="lbl" style="margin-top:16px">Quanto la ricordavi?</div><div class="row" style="justify-content:center">${['Non la ricordavo', 'A fatica', 'La sapevo', 'Facile'].map((n, i) => `<button class="btn sm ${i === 0 ? 'bad' : ''} ${i === sug ? 'pri' : ''}" style="flex-direction:column;gap:0;min-height:52px" data-a="flashGrade" data-g="${i}"><span>${n}</span><span class="xs">${i === 0 ? 'torna tra poco' : A.inDays(A.nextStep(c, i).i)}</span></button>`).join('')}</div></div>`
     : `<div class="row" style="justify-content:center">${dir === 'it' && canRecog ? `<button class="btn pri big" data-a="flashVoice">${ic('mic')} Dilla</button>` : ''}<button class="btn gold big" data-a="flashFlip">${ic('rotate-3d')} Mostra la risposta</button>${dir === 'it' && !F.hint && u.length > 1 ? `<button class="btn" data-a="flashHint">${ic('lightbulb')} Aiutino</button>` : ''}</div><p id="flashOut" class="sm mu" style="text-align:center;margin-top:10px" role="status"></p>`}
   </div>`;
@@ -2214,6 +2234,7 @@ A.V.ripasso = () => {
   <section class="card"><h2>${due.length ? `Oggi: ${due.length} ${due.length === 1 ? 'frase' : 'frasi'} da ripassare` : seen.length ? 'Per oggi sei a posto' : 'Si parte dopo la prima lezione'}</h2>
    <p class="mu">Ogni frase torna proprio quando stai per dimenticarla: domani, poi dopo circa 3 giorni, 1 settimana, 3 settimane e 2 mesi. Se la sbagli, ricomincia da domani. Devi dirla tu, non sceglierla tra quattro.</p>
    <div class="row">${due.length ? `<button class="btn gold big" data-a="r_due">${ic('brain')} Inizia (circa ${Math.max(1, Math.round(Math.min(20, due.length) / 3))} min)</button>` : ''}${A.todayIds().length ? `<button class="btn ${due.length ? '' : 'pri'}" data-a="r_today">${ic('moon')} Ripeti le frasi di oggi</button>` : ''}</div></section>
+  ${A.wordsCard()}
   <div id="qhost" style="margin-top:18px"></div>
   ${seen.length ? A.learnedHTML() : ''}
   <h2 style="margin-top:24px">Altri allenamenti</h2><div class="grid g3" style="margin-top:10px">
@@ -2455,6 +2476,61 @@ A.V.impostazioni = () => {
 
 </script>
 <script>
+/* Sawatdee — parole singole: scheda di ogni lezione (a schermo e in PDF) e ripasso parola per parola.
+   Una parola è una voce del glossario (data/parole.js); nel ripasso ha id "w:" + romanizzazione e una sua scheda in A.st.wsrs. */
+{
+const S = window.SW, { esc, ic, today, shuffle } = A;
+const NAME = /\(nome\)|^Alessandro$|^Sandro$/; /* i nomi propri non si ripassano */
+/* Il PDF sta sul sito: così si apre e si stampa anche dall'app installata sull'iPhone e dal file sul PC */
+const PDF = 'https://alucc92.github.io/sawatdee/schede/', pdfOf = d => PDF + 'lezione-' + String(d).padStart(2, '0') + '.pdf';
+
+const wordsIn = ids => { const seen = new Set(), out = []; ids.forEach(id => { const p = A.ph(id); if (p && p.r) A.units(p.r, id).forEach(u => { if (u.th && !seen.has(u.r)) { seen.add(u.r); out.push(u); } }); }); return out; };
+/* Parole che compaiono per la prima volta in quella lezione, con il significato che hanno lì */
+A.lessonWords = d => { const i = A.LS.findIndex(l => l.d === +d), before = new Set(wordsIn(A.LS.slice(0, i).flatMap(l => l.ids)).map(u => u.r)); return wordsIn(A.LS[i].ids).filter(u => !before.has(u.r) && !NAME.test(u.it)); };
+
+/* ── Ripasso delle parole: entrano da sole quelle delle frasi già viste ── */
+const NEW = 8, MAX = 16;
+A.wordsSeen = () => wordsIn(Object.keys(A.st.srs)).filter(u => !NAME.test(u.it)).map(u => 'w:' + u.r).filter(A.ph);
+A.wordsDue = () => {
+  const ids = A.wordsSeen(), w = A.st.wsrs, startedToday = ids.filter(id => w[id] && w[id].seen === today()).length;
+  const due = ids.filter(id => w[id] && w[id].due <= today()).sort((a, b) => w[b].l - w[a].l || (w[a].due < w[b].due ? -1 : 1));
+  return due.concat(ids.filter(id => !w[id]).slice(0, Math.max(0, NEW - startedToday))).slice(0, MAX);
+};
+/* Una frase già vista che contiene la parola */
+A.wordExample = id => { const r = id.slice(2), has = x => { const p = A.ph(x); return p && p.r !== r && A.units(p.r, x).some(u => u.r === r); }; const x = Object.keys(A.st.srs).filter(has).sort((a, b) => A.hearOnly(A.ph(a)) - A.hearOnly(A.ph(b)))[0]; return x ? A.ph(x) : null; };
+A.wordsCard = () => {
+  const seen = A.wordsSeen(); if (!seen.length) return ''; const due = A.wordsDue(), known = seen.filter(id => A.card(id) && A.card(id).ok > 0).length;
+  return `<section class="card" style="margin-top:14px"><h2>${due.length ? `Parole singole: ${due.length} da ripassare` : 'Parole singole: per oggi sei a posto'}</h2>
+   <p class="mu">Se conosci le singole parole puoi usarle in frasi nuove. Finora ne hai ricordate <b style="color:var(--ink)">${known} su ${seen.length}</b>.</p>
+   <div class="row">${due.length ? `<button class="btn pri" data-a="r_words">${ic('type')} Ripassa le parole</button>` : ''}<button class="btn" data-a="sheet" data-d="${(A.lastDone() || A.LS[0]).d}">${ic('file-text')} Schede da stampare</button></div></section>`;
+};
+A.lastDone = () => A.LS.filter(l => A.st.lessons[l.d] && A.st.lessons[l.d].done).pop();
+
+/* ── Scheda della lezione ── */
+const say = (th, g) => `<button class="btn icon sm noprint" data-a="say" data-th="${esc(th)}" data-g="${g}" aria-label="Ascolta">${ic('volume-2')}</button>`;
+A.sheetHTML = d => {
+  const l = A.LS.find(x => x.d === +d), words = A.lessonWords(d);
+  return `<article class="sheet"><header><div class="shday">Sawatdee · Giorno ${l.d}</div><h2>${esc(l.t)}</h2><p>${esc(l.goal)}</p></header>
+  <ol class="shhow"><li>Leggi ad alta voce ogni parola e copiala a mano, qui o su un quaderno.</li><li>Passa alle frasi e guarda come si combinano le parole.</li><li>Copri la frase in thai e ridilla partendo solo dall'italiano.</li></ol>
+  <h3>Parole nuove (${words.length})</h3>
+  <table><thead><tr><th>Italiano</th><th>Si dice</th><th class="shth">Thai</th><th class="shw">Scrivila tu</th></tr></thead><tbody>
+  ${words.map(w => `<tr><td>${esc(w.it)}</td><td><div class="shr">${say(w.th, 'm')}<div><b>${esc(A.rom(w.r))}</b><span>${esc(A.itp(w.r))}</span></div></div></td><td class="shth th">${esc(w.th)}</td><td class="shw"></td></tr>`).join('')}</tbody></table>
+  <h3 class="shp">Frasi (${l.ids.length})</h3>
+  ${l.ids.map((id, i) => { const p = A.ph(id), u = A.units(p.r, id); return `<section class="shf"><div class="shr">${say(p.th, A.phGender(p))}<div><div class="shit">${i + 1}. ${esc(p.it)}${A.hearOnly(p) ? ' <em>(da capire, non la dici tu)</em>' : ''}</div><b>${esc(A.rom(p.r))}</b> <span class="shp1">${esc(A.itp(p.r))}</span> <span class="th">${esc(p.th)}</span>
+   ${u.length > 1 ? `<div class="shu">${u.map(x => `<span><b>${esc(A.rom(x.r))}</b> ${esc(x.it || '—')}</span>`).join('<i>+</i>')}</div>` : ''}</div></div><div class="shline"></div></section>`; }).join('')}
+  <footer><b>Accenti = tono della voce:</b> a medio · à basso · â discendente · á alto · ǎ ascendente. <b>ʉ</b> u con le labbra tirate · <b>ə</b> e neutra · <b>ɛ</b> è aperta · <b>ɔ</b> ò aperta · vocale doppia = lunga.</footer></article>`;
+};
+A.SD = 1;
+A.V.scheda = () => {
+  const i = A.LS.findIndex(l => l.d === A.SD), l = A.LS[i], b = (x, t, icon) => x ? `<button class="btn sm" data-a="sheet" data-d="${x.d}">${icon === 'arrow-left' ? ic(icon) + ' ' + t : t + ' ' + ic(icon)}</button>` : '<span></span>';
+  return `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><a class="btn sm gold" href="${pdfOf(l.d)}" target="_blank" rel="noopener">${ic('printer')} PDF da stampare</a></div>
+  <div class="row sp" style="margin:10px 0">${b(A.LS[i - 1], 'Giorno ' + (l.d - 1), 'arrow-left')}${b(A.LS[i + 1], 'Giorno ' + (l.d + 1), 'arrow-right')}</div>
+  <div class="card">${A.sheetHTML(l.d)}</div>`;
+};
+}
+
+</script>
+<script>
 /* Sawatdee — "Parla con un thailandese": dialoghi ramificati scritti a mano + conversazione libera opzionale con Claude. */
 {
 const S = window.SW, { esc, ic, today, shuffle, pick } = A;
@@ -2644,11 +2720,11 @@ A.csdAI = async q => {
 {
 const S = window.SW, { esc, ic, today, shuffle, pick, $ } = A;
 A.view = 'dashboard';
-const VIEWS = A.NAV.map(n => n[0]).concat(['lezione', 'ai']);
+const VIEWS = A.NAV.map(n => n[0]).concat(['lezione', 'ai', 'scheda']);
 
 A.applyTheme = () => { const t = A.st.settings.theme; document.documentElement.style.colorScheme = t === 'auto' ? 'light dark' : t; };
 A.navHTML = () => {
-  const cur = A.view === 'lezione' ? 'lezioni' : A.view === 'ai' ? 'conversazioni' : A.view;
+  const cur = A.view === 'lezione' || A.view === 'scheda' ? 'lezioni' : A.view === 'ai' ? 'conversazioni' : A.view;
   $('#side').innerHTML = `<div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#0f3b44"/><path d="M8 26 V17 l9-7 9 7 v9" fill="none" stroke="#5eead4" stroke-width="2.2"/><path d="M13 17 l4-9 4 9" fill="none" stroke="#e9c46a" stroke-width="2"/></svg><div>Sawatdee<small>My Thai Journey</small></div></div>` +
     A.NAV.map(([k, n, i]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></a>`).join('');
   $('#bottom').innerHTML = A.BOTTOM.map(k => { if (k === 'altro') return `<a href="#" data-a="more" class="${['pronuncia', 'ascolto', 'dizionario', 'preferiti', 'progressi', 'impostazioni'].includes(cur) ? 'on' : ''}">${ic('menu')}<span>Altro</span></a>`; const n = A.NAV.find(x => x[0] === k); return `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(n[2])}<span>${n[0] === 'conversazioni' ? 'Parla' : n[1]}</span></a>`; }).join('');
@@ -2668,11 +2744,11 @@ A.render = () => {
 A.go = v => {
   if (v === 'continue') { const n = A.nextLesson(); if ((A.due().length && !A.day().did.review) || !n) { A.go('ripasso'); setTimeout(() => A.act.r_due && A.due().length && A.act.r_due(), 0); return; } return A.startLesson(n.d); }
   A.audio.stop(); A.view = v; A.Q = A.view === 'lezione' ? A.Q : null; A.F = A.view === 'lezione' ? A.F : null; A.SH = null;
-  const h = v === 'lezione' ? 'lezioni' : v === 'ai' ? 'conversazioni' : v;
+  const h = v === 'lezione' || v === 'scheda' ? 'lezioni' : v === 'ai' ? 'conversazioni' : v;
   if (location.hash.slice(1) !== h) { A.skipHash = true; location.hash = h; }
   A.render(); window.scrollTo(0, 0); const m = $('#main'); m && m.focus({ preventScroll: true });
 };
-addEventListener('hashchange', () => { if (A.skipHash) { A.skipHash = false; return; } const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== A.view && !(h === 'lezioni' && A.view === 'lezione') && !(h === 'conversazioni' && A.view === 'ai')) { A.view = h; A.Q = null; A.F = null; A.render(); } });
+addEventListener('hashchange', () => { if (A.skipHash) { A.skipHash = false; return; } const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== A.view && !(h === 'lezioni' && ['lezione', 'scheda'].includes(A.view)) && !(h === 'conversazioni' && A.view === 'ai')) { A.view = h; A.Q = null; A.F = null; A.render(); } });
 
 /* Sessioni di esercizio fuori dalle lezioni */
 const host = () => $('#qhost');
@@ -2746,10 +2822,12 @@ A.act = {
     if (g || !again) { A.grade(id, g); A.rec('recall', g >= 2); }
     if (g === 0) { if (!again) F.again.push(id); F.ids.splice(Math.min(F.i + 4, F.ids.length), 0, id); } /* torna dopo tre schede, finché non la ricordi */
     else if (!again) F.known++;
-    F.i++; F.flip = false; F.hint = false; F.heard = null; if (F.i >= F.ids.length && F.dir === 'mix') { A.day().did.review = true; A.save(); } showFlash();
+    F.i++; F.flip = false; F.hint = false; F.heard = null; if (F.i >= F.ids.length && F.dir === 'mix') { A.day().did[F.words ? 'words' : 'review'] = true; A.save(); } showFlash();
   },
   flashDone: () => { const F = A.F; F.closed = true; A.F = null; if (F.onDone) F.onDone(); else A.render(); },
   r_due: () => { A.lastRun = A.act.r_due; runFlash(A.due().slice(0, 20), 'Ripasso di oggi', 'mix'); },
+  r_words: () => { if (A.view !== 'ripasso') A.go('ripasso'); A.lastRun = A.act.r_words; runFlash(A.wordsDue(), 'Parole singole', 'mix'); if (A.F) A.F.words = true; },
+  sheet: d => { A.SD = +d.d; A.go('scheda'); },
   r_today: () => { A.lastRun = A.act.r_today; runFlash(shuffle(A.todayIds()), 'Le frasi di oggi', 'it'); },
   reviewGo: () => { A.go('ripasso'); A.act.r_due(); }, todayGo: () => { A.go('ripasso'); A.act.r_today(); },
   r_type: () => { A.lastRun = A.act.r_type; runQuiz(shuffle(seenPool()).slice(0, 10).map(A.mk.typeRom), 'Italiano → Thai'); },
@@ -2911,7 +2989,7 @@ A.applyTheme();
 A.audio.init();
 A.onVoices = () => { if (A.view === 'impostazioni') A.render(); };
 A.onAI = () => { if (['conversazioni', 'dizionario', 'impostazioni'].includes(A.view)) A.render(); };
-const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'ai' ? h0 : 'dashboard';
+const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'scheda' && h0 !== 'ai' ? h0 : 'dashboard';
 A.loadLP();
 const recover = () => { if (A.recoverLessons()) { A.render(); A.toast('Lezioni 1 e 2 segnate come fatte: le frasi sono nel ripasso di oggi'); } };
 if (!A.mic.inClaude) A.recoverLessons();

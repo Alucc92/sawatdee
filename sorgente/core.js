@@ -17,7 +17,9 @@ Object.assign(A, { $, esc, today, addDays, daysBetween, shuffle, pick, sleep, ds
 /* ── Espressioni ── */
 const PH = {}; S.phrases.forEach(p => PH[p.id] = p);
 A.PH = PH;
-A.ph = id => PH[id] || (A.st && A.st.custom.find(c => c.id === id)) || null;
+/* Parola singola come scheda di ripasso: id "w:" + romanizzazione (vedi scheda.js) */
+const WP = {}, wordPh = id => { if (typeof id !== 'string' || !id.startsWith('w:')) return null; const g = GL[id.slice(2)]; return g ? WP[id] || (WP[id] = { id, word: true, r: id.slice(2), th: g.th, it: g.it, sp: /^kha[FH]$/.test(id.slice(2)) ? 'lei' : undefined }) : null; };
+A.ph = id => PH[id] || wordPh(id) || (A.st && A.st.custom.find(c => c.id === id)) || null;
 A.allPhrases = () => S.phrases.concat(A.st ? A.st.custom : []);
 A.line = x => typeof x === 'string' ? (A.ph(x) ? { th: A.ph(x).th, r: A.ph(x).r, it: A.ph(x).it, id: x } : { th: '', r: '', it: x }) : { th: x[0], r: x[1], it: x[2] };
 
@@ -126,7 +128,7 @@ A.randPrice = () => { const t = Math.random(); if (t < .3) return 10 + Math.floo
 const KEY = 'sawatdee.v1';
 A.defState = () => ({ v: 1, updatedAt: 0, created: today(),
   settings: { name: 'Alessandro', goal: 20, theme: 'dark', engine: 'auto', voiceF: '', voiceM: '', rateN: 0.95, rateS: 0.6, diff: 'principiante', thai: false, speed: 'auto' },
-  days: {}, lessons: {}, srs: {}, mistakes: {},
+  days: {}, lessons: {}, srs: {}, wsrs: {}, mistakes: {},
   stats: { listen: [0, 0], recall: [0, 0], numbers: [0, 0], conv: [0, 0], pron: [0, 0], speed: [0, 0], scen: 0 },
   conv: [], fav: [], cols: { 'Bangkok': [], 'Dating': [], 'Messaggi romantici': [], 'Ristoranti': [], 'Hotel': [], 'Espressioni quotidiane': [], 'Numeri': [], 'Sentite da amici thai': [], 'Da memorizzare': [] },
   custom: [], challenges: {}, weeklyTests: [] });
@@ -185,8 +187,9 @@ A.totalMin = () => Math.round(Object.values(A.st.days).reduce((a, d) => a + (d.s
 
 /* ── Ripetizione spaziata (5 livelli) ── */
 A.GRADES = ['Non la ricordo', 'Difficile', 'Abbastanza facile', 'Facile', 'Imparata'];
-A.card = id => A.st.srs[id];
-A.introduce = id => { if (!A.st.srs[id]) { A.st.srs[id] = { e: 2.5, i: 0, due: today(), r: 0, l: 0, ok: 0, ko: 0, seen: today(), last: '' }; A.save(); } };
+const deck = id => String(id).startsWith('w:') ? A.st.wsrs : A.st.srs; /* parole e frasi: stesse regole, mazzi separati */
+A.card = id => deck(id)[id];
+A.introduce = id => { if (!deck(id)[id]) { deck(id)[id] = { e: 2.5, i: 0, due: today(), r: 0, l: 0, ok: 0, ko: 0, seen: today(), last: '' }; A.save(); } };
 /* Prossimo intervallo in giorni per ogni voto (usato sia per votare sia per mostrarlo sui pulsanti) */
 A.nextStep = (c, g) => {
   const early = c.due > today() && c.i > 0; /* rivista prima della scadenza: non allunga l'intervallo */
@@ -198,8 +201,8 @@ A.nextStep = (c, g) => {
   return { i: c.i ? Math.round(c.i * c.e * 1.3) : 3, e: c.e + 0.1 };
 };
 A.grade = (id, g) => {
-  A.introduce(id); const c = A.st.srs[id], n = A.nextStep(c, g);
-  if (g === 0) { c.l++; c.ko++; A.st.mistakes[id] = (A.st.mistakes[id] || 0) + 1; } else c.ok++;
+  A.introduce(id); const c = A.card(id), n = A.nextStep(c, g);
+  if (g === 0) { c.l++; c.ko++; if (deck(id) === A.st.srs) A.st.mistakes[id] = (A.st.mistakes[id] || 0) + 1; } else c.ok++;
   c.i = n.i; c.e = n.e; c.r++; c.last = today(); if (!n.keep) c.due = addDays(today(), c.i); A.save();
 };
 A.inDays = n => n <= 0 ? 'oggi' : n === 1 ? 'domani' : 'tra ' + n + ' giorni';

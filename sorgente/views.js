@@ -161,6 +161,7 @@ A.todayGoals = () => {
   return [
     { t: next ? `Completa la lezione del giorno ${next.d}` : 'Ripeti una lezione a scelta', done: !!d.did.lesson, go: 'continue' },
     { t: due ? `Ripassa le espressioni in scadenza (${due})` : 'Ripasso del giorno', done: !!d.did.review || !due, go: 'ripasso' },
+    ...(A.wordsSeen().length ? [{ t: 'Ripassa le parole singole', done: !!d.did.words || !A.wordsDue().length, go: 'ripasso' }] : []),
     { t: 'Un giro di numeri e prezzi', done: !!d.did.numbers, go: 'ascolto' },
     { t: 'Una conversazione simulata', done: !!d.did.conv, go: 'conversazioni' },
     { t: `Raggiungi ${A.st.settings.goal} minuti di studio`, done: d.sec / 60 >= A.st.settings.goal, go: 'continue' }
@@ -220,6 +221,7 @@ A.V.lezione = () => {
   const P = A.LP; if (!P) return A.V.lezioni();
   const [k, name] = P.steps[P.si];
   const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
+  <button class="btn sm" style="margin-top:10px" data-a="sheet" data-d="${P.l.d}">${ic('file-text')} Parole e frasi della lezione</button>
   <div class="phases" id="phases" role="group" aria-label="Passi della lezione">${P.steps.map((s, i) => `<button class="btn sm ${i === P.si ? 'on' : ''}" data-a="lgo" data-i="${i}" ${i === P.si ? 'aria-current="step"' : ''} ${i > P.max ? 'disabled' : ''}>${i < P.max && i !== P.si ? ic('check') : ''}${i + 1}. ${s[1]}</button>`).join('')}</div>
   <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>${A.st.lessons[P.l.d] && A.st.lessons[P.l.d].done ? '' : `<p><button class="btn sm ghost" data-a="lknown">${ic('check')} La so già, mettila nel ripasso</button></p>`}`;
   return head + `<div id="lstep">${A.lessonStep(k)}</div>`;
@@ -353,16 +355,17 @@ A.startFlash = (ids, title, onDone, embed) => { A.F = { ids, i: 0, flip: false, 
 A.flashDir = id => { const p = A.ph(id), c = A.card(id), d = A.F.dir || 'it'; return A.hearOnly(p) ? 'th' : d !== 'mix' ? d : c && c.r % 3 === 2 ? 'th' : 'it'; };
 A.flashHTML = () => {
   const F = A.F; if (!F) return '';
-  if (F.i >= F.ids.length) return `<div class="card fade"><h2>${esc(F.title)} completato</h2><p>Ricordate al primo colpo: <b>${F.known} su ${F.total}</b>. Quelle sbagliate tornano domani, le altre sempre più di rado.</p><button class="btn pri" data-a="flashDone">${ic('arrow-right')} ${F.embed ? 'Avanti' : 'Fine'}</button>${!F.embed && A.nextLesson() && !A.day().did.lesson ? ` <button class="btn" data-a="lesson" data-d="${A.nextLesson().d}">${ic('book-open')} Vai alla lezione nuova</button>` : ''}</div>`;
+  if (F.i >= F.ids.length) return `<div class="card fade"><h2>${esc(F.title)} completato</h2><p>Ricordate al primo colpo: <b>${F.known} su ${F.total}</b>. Quelle sbagliate tornano domani, le altre sempre più di rado.</p><button class="btn pri" data-a="flashDone">${ic('arrow-right')} ${F.embed ? 'Avanti' : 'Fine'}</button>${!F.embed && !F.words && A.wordsDue().length ? ` <button class="btn gold" data-a="r_words">${ic('type')} Ora le parole singole (${A.wordsDue().length})</button>` : ''}${!F.embed && A.nextLesson() && !A.day().did.lesson ? ` <button class="btn" data-a="lesson" data-d="${A.nextLesson().d}">${ic('book-open')} Vai alla lezione nuova</button>` : ''}</div>`;
   const id = F.ids[F.i], p = A.ph(id); if (!p) { F.i++; return A.flashHTML(); }
   const dir = A.flashDir(id), M = A.mic, canRecog = M.inClaude ? !!M.dict : !!M.native, c = A.card(id) || { e: 2.5, i: 0, due: today() };
+  const ex = p.word && F.flip ? A.wordExample(id) : null;
   const u = A.units(p.r, id), sug = F.heard ? (F.heard.s >= .8 ? 2 : F.heard.s >= .5 ? 1 : 0) : -1;
   return `<div class="card fade"><div class="row sp"><span class="pill">${esc(F.title)} · ${F.i + 1}/${F.ids.length}</span>${A.tagsFor(p)}</div>
   <div style="text-align:center;padding:26px 0 10px">
-   ${dir === 'it' ? `<div class="mu sm">Dillo in thai ad alta voce, prima di guardare</div><div style="font-size:28px;font-weight:800">${esc(p.it)}</div>` : `<div class="mu sm">Ascolta e ricorda il significato</div><button class="btn pri big" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" style="margin-top:8px">${ic('volume-2')} Ascolta</button>`}
+   ${dir === 'it' ? `<div class="mu sm">${p.word ? 'Come si dice questa parola? Dilla ad alta voce' : 'Dillo in thai ad alta voce, prima di guardare'}</div><div style="font-size:28px;font-weight:800">${esc(p.it)}</div>` : `<div class="mu sm">Ascolta e ricorda il significato</div><button class="btn pri big" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" style="margin-top:8px">${ic('volume-2')} Ascolta</button>`}
   </div>
   ${F.hint && !F.flip ? `<p style="text-align:center">Comincia con <b style="color:var(--ac)">${esc(A.rom(u[0].r))}</b>${u[0].it ? ` (${esc(u[0].it)})` : ''}</p>` : ''}
-  ${F.flip ? `<div class="fade" style="text-align:center">${F.heard ? `<div class="fb ${sug === 2 ? 'ok' : 'warn'}" style="margin-bottom:12px">Ho sentito: ${esc(A.romThai(F.heard.t) || F.heard.t)}</div>` : ''}<div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0">${A.wordChips(p.r, id, A.phGender(p)).replace('class="words"', 'class="words" style="justify-content:center"')}${A.toneKey()}</div>${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
+  ${F.flip ? `<div class="fade" style="text-align:center">${F.heard ? `<div class="fb ${sug === 2 ? 'ok' : 'warn'}" style="margin-bottom:12px">Ho sentito: ${esc(A.romThai(F.heard.t) || F.heard.t)}</div>` : ''}<div class="phr"><div class="rom">${esc(A.rom(p.r))}</div><div class="itp">${esc(A.itp(p.r))}</div>${dir !== 'it' ? `<div class="it" style="margin-top:6px">${esc(p.it)}</div>` : ''}</div><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0">${A.wordChips(p.r, id, A.phGender(p)).replace('class="words"', 'class="words" style="justify-content:center"')}${A.toneKey()}</div>${ex ? `<div class="fb info" style="margin-bottom:12px"><span class="sm">La trovi qui:</span> <b style="color:var(--ac)">${esc(A.rom(ex.r))}</b> <span class="sm">${esc(ex.it)}</span> <button class="btn icon sm" data-a="say" data-th="${esc(ex.th)}" data-g="${A.phGender(ex)}" aria-label="Ascolta la frase">${ic('volume-2')}</button></div>` : ''}${dir === 'it' ? A.sayBtns(p.th, A.phGender(p), false).replace('class="row"', 'class="row" style="justify-content:center"') : ''}
    <div class="lbl" style="margin-top:16px">Quanto la ricordavi?</div><div class="row" style="justify-content:center">${['Non la ricordavo', 'A fatica', 'La sapevo', 'Facile'].map((n, i) => `<button class="btn sm ${i === 0 ? 'bad' : ''} ${i === sug ? 'pri' : ''}" style="flex-direction:column;gap:0;min-height:52px" data-a="flashGrade" data-g="${i}"><span>${n}</span><span class="xs">${i === 0 ? 'torna tra poco' : A.inDays(A.nextStep(c, i).i)}</span></button>`).join('')}</div></div>`
     : `<div class="row" style="justify-content:center">${dir === 'it' && canRecog ? `<button class="btn pri big" data-a="flashVoice">${ic('mic')} Dilla</button>` : ''}<button class="btn gold big" data-a="flashFlip">${ic('rotate-3d')} Mostra la risposta</button>${dir === 'it' && !F.hint && u.length > 1 ? `<button class="btn" data-a="flashHint">${ic('lightbulb')} Aiutino</button>` : ''}</div><p id="flashOut" class="sm mu" style="text-align:center;margin-top:10px" role="status"></p>`}
   </div>`;
@@ -375,6 +378,7 @@ A.V.ripasso = () => {
   <section class="card"><h2>${due.length ? `Oggi: ${due.length} ${due.length === 1 ? 'frase' : 'frasi'} da ripassare` : seen.length ? 'Per oggi sei a posto' : 'Si parte dopo la prima lezione'}</h2>
    <p class="mu">Ogni frase torna proprio quando stai per dimenticarla: domani, poi dopo circa 3 giorni, 1 settimana, 3 settimane e 2 mesi. Se la sbagli, ricomincia da domani. Devi dirla tu, non sceglierla tra quattro.</p>
    <div class="row">${due.length ? `<button class="btn gold big" data-a="r_due">${ic('brain')} Inizia (circa ${Math.max(1, Math.round(Math.min(20, due.length) / 3))} min)</button>` : ''}${A.todayIds().length ? `<button class="btn ${due.length ? '' : 'pri'}" data-a="r_today">${ic('moon')} Ripeti le frasi di oggi</button>` : ''}</div></section>
+  ${A.wordsCard()}
   <div id="qhost" style="margin-top:18px"></div>
   ${seen.length ? A.learnedHTML() : ''}
   <h2 style="margin-top:24px">Altri allenamenti</h2><div class="grid g3" style="margin-top:10px">

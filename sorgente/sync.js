@@ -45,7 +45,7 @@ A.mergeStates = (base, l, r) => {
   const out = map(b0, l, r, pick3);
   out.days = map(b0.days, l.days, r.days, (b, x, y) => ({ sec: num(b && b.sec, x.sec, y.sec), n: num(b && b.n, x.n, y.n), ok: num(b && b.ok, x.ok, y.ok), did: map(b && b.did, x.did, y.did, (c, p, q) => p || q) }));
   out.lessons = map(b0.lessons, l.lessons, r.lessons, lesson);
-  out.srs = map(b0.srs, l.srs, r.srs, card);
+  out.srs = map(b0.srs, l.srs, r.srs, card); out.wsrs = map(b0.wsrs, l.wsrs, r.wsrs, card);
   out.mistakes = map(b0.mistakes, l.mistakes, r.mistakes, num);
   out.stats = map(b0.stats, l.stats, r.stats, nums);
   out.challenges = map(b0.challenges, l.challenges, r.challenges, pick3);
@@ -81,7 +81,7 @@ const apply = (snap, merged) => {
   const before = stable(core(A.st)); A.st = eq(snap, A.st) ? merged : A.mergeStates(snap, clone(A.st), merged);
   A.persist(); if (before === stable(core(A.st))) return;
   A.applyTheme(); /* non si ridisegna un esercizio in corso: i dati nuovi ci sono già */
-  const act = document.activeElement, idle = ['dashboard', 'lezioni', 'preferiti', 'progressi', 'ripasso', 'impostazioni'].includes(A.view) && !A.F && !A.Q && !document.querySelector('#layer .modal') && !(act && /INPUT|TEXTAREA|SELECT/.test(act.tagName));
+  const act = document.activeElement, idle = ['dashboard', 'lezioni', 'preferiti', 'progressi', 'ripasso', 'impostazioni', 'scheda'].includes(A.view) && !A.F && !A.Q && !document.querySelector('#layer .modal') && !(act && /INPUT|TEXTAREA|SELECT/.test(act.tagName));
   if (idle) A.render();
 };
 Y.sync = async () => {
