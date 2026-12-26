@@ -34,9 +34,9 @@ A.sheetHTML = d => {
   const l = A.LS.find(x => x.d === +d), words = A.lessonWords(d);
   return `<article class="sheet"><header><div class="shday">Sawatdee · Giorno ${l.d}</div><h2>${esc(l.t)}</h2><p>${esc(l.goal)}</p></header>
   <ol class="shhow"><li>Leggi ad alta voce ogni parola e copiala a mano, qui o su un quaderno.</li><li>Passa alle frasi e guarda come si combinano le parole.</li><li>Copri la frase in thai e ridilla partendo solo dall'italiano.</li></ol>
-  <h3>Parole nuove (${words.length})</h3>
+  ${words.length ? `<h3>Parole nuove (${words.length})</h3>
   <table><thead><tr><th>Italiano</th><th>Si dice</th><th class="shth">Thai</th><th class="shw">Scrivila tu</th></tr></thead><tbody>
-  ${words.map(w => `<tr><td>${esc(w.it)}</td><td><div class="shr">${say(w.th, 'm')}<div><b>${esc(A.rom(w.r))}</b><span>${esc(A.itp(w.r))}</span></div></div></td><td class="shth th">${esc(w.th)}</td><td class="shw"></td></tr>`).join('')}</tbody></table>
+  ${words.map(w => `<tr><td>${esc(w.it)}</td><td><div class="shr">${say(w.th, 'm')}<div><b>${esc(A.rom(w.r))}</b><span>${esc(A.itp(w.r))}</span></div></div></td><td class="shth th">${esc(w.th)}</td><td class="shw"></td></tr>`).join('')}</tbody></table>` : ''}
   <h3 class="shp">Frasi (${l.ids.length})</h3>
   ${l.ids.map((id, i) => { const p = A.ph(id), u = A.units(p.r, id); return `<section class="shf"><div class="shr">${say(p.th, A.phGender(p))}<div><div class="shit">${i + 1}. ${esc(p.it)}${A.hearOnly(p) ? ' <em>(da capire, non la dici tu)</em>' : ''}</div><b>${esc(A.rom(p.r))}</b> <span class="shp1">${esc(A.itp(p.r))}</span> <span class="th">${esc(p.th)}</span>
    ${u.length > 1 ? `<div class="shu">${u.map(x => `<span><b>${esc(A.rom(x.r))}</b> ${esc(x.it || '—')}</span>`).join('<i>+</i>')}</div>` : ''}</div></div><div class="shline"></div></section>`; }).join('')}

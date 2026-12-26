@@ -40,7 +40,7 @@ A.mergeStates = (base, l, r) => {
     return out.map((v, i) => [v, i]).sort((p, q) => (p[0].date || '') < (q[0].date || '') ? -1 : (p[0].date || '') > (q[0].date || '') ? 1 : p[1] - q[1]).map(p => p[0]);
   };
   const card = (b, x, y) => { if (eq(y, b)) return x; if (eq(x, b)) return y; if (x.last !== y.last) return x.last > y.last ? x : y; if (x.r !== y.r) return x.r > y.r ? x : y; return x.due <= y.due ? x : y; };
-  const lesson = (b, x, y) => eq(y, b) ? x : eq(x, b) ? y : Object.assign({}, x.date >= y.date ? x : y, { done: !!(x.done || y.done), score: Math.max(x.score || 0, y.score || 0) });
+  const lesson = (b, x, y) => eq(y, b) ? x : eq(x, b) ? y : Object.assign({}, x.date >= y.date ? x : y, { done: !!(x.done || y.done), score: Math.max(x.score || 0, y.score || 0) }, x.ok || y.ok ? { ok: true } : {});
   const nums = (b, x, y) => Array.isArray(x) ? x.map((v, i) => num(b && b[i], v, y && y[i])) : num(b, x, y);
   const out = map(b0, l, r, pick3);
   out.days = map(b0.days, l.days, r.days, (b, x, y) => ({ sec: num(b && b.sec, x.sec, y.sec), n: num(b && b.n, x.n, y.n), ok: num(b && b.ok, x.ok, y.ok), did: map(b && b.did, x.did, y.did, (c, p, q) => p || q) }));

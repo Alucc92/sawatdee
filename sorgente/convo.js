@@ -8,11 +8,12 @@ const CONFUSE = { f: [['อะไรนะคะ', 'aL-rai naH khaH', 'Come, scu
 A.V.conversazioni = () => A.CV && !A.CV.embed ? `<div id="convo">${A.convHTML()}</div>` : A.convSetup();
 A.convSetup = () => {
   const c = A.CS, diff = c.diff || A.st.settings.diff;
-  const list = S.dialogues.filter(d => !c.romance || d.romance);
+  const list = S.dialogues.filter(d => !d.mission && (!c.romance || d.romance)), goals = S.dialogues.filter(d => d.mission);
+  const tile = d => `<button class="lesson-day ${c.char === d.id ? 'next' : ''}" data-a="cvSel" data-v="${d.id}" aria-pressed="${c.char === d.id}"><span class="row sp"><b>${esc(d.who)}</b><span class="pill">${['', 'facile', 'medio', 'avanzato'][d.lvl]}</span></span><span class="sm">${esc(d.title)}</span><span class="xs mu">${esc(d.role)} · ${esc(d.place)}</span></button>`;
   return `<h1>Parla con un thailandese</h1>
   <p class="mu">Dialoghi ramificati scritti a mano: il personaggio reagisce a ciò che scegli, scrivi o dici, ma <b>non è un'intelligenza artificiale</b> e riconosce solo le risposte previste dal dialogo (con molte varianti di scrittura accettate).</p>
   <section class="card"><div class="row sp"><h3>1 · Scegli personaggio e situazione</h3><button class="btn sm ${c.romance ? 'pri' : ''}" data-a="cvRomance">${ic('heart')} Solo appuntamenti e relazioni</button></div>
-   <div class="grid g3" style="margin-top:8px">${list.map(d => `<button class="lesson-day ${c.char === d.id ? 'next' : ''}" data-a="cvSel" data-v="${d.id}" aria-pressed="${c.char === d.id}"><span class="row sp"><b>${esc(d.who)}</b><span class="pill">${['', 'facile', 'medio', 'avanzato'][d.lvl]}</span></span><span class="sm">${esc(d.title)}</span><span class="xs mu">${esc(d.role)} · ${esc(d.place)}</span></button>`).join('')}</div></section>
+   <div class="grid g3" style="margin-top:8px">${list.map(tile).join('')}</div><details style="margin-top:12px"><summary>Conversazioni dei traguardi settimanali (${goals.length})</summary><div class="grid g3">${goals.map(tile).join('')}</div></details></section>
   <section class="card stack" style="margin-top:14px"><h3>2 · Impostazioni</h3>
    <div><span class="f">Difficoltà</span><div class="seg">${[['principiante', 'Principiante'], ['intermedio', 'Intermedio'], ['avanzato', 'Avanzato']].map(([k, n]) => `<button class="${diff === k ? 'on' : ''}" data-a="cvDiff" data-v="${k}">${n}</button>`).join('')}</div>
    <p class="xs mu">${diff === 'principiante' ? 'Traduzioni e romanizzazione visibili, audio lento, risposte suggerite, aiuti illimitati.' : diff === 'intermedio' ? 'Traduzioni a richiesta, audio naturale, le scelte non mostrano l\'italiano, battute più varie.' : 'Prima l\'audio: niente testo automatico, velocità naturale, opzioni nascoste (mostrarle conta come aiuto), battute imprevedibili.'}</p></div>
@@ -37,6 +38,7 @@ A.cvTr = () => { const t = A.CS.tr || 'auto'; if (t === 'si') return true; if (t
 A.cvSlow = () => { const s = A.CS.speed; if (s === 'lenta') return true; if (s === 'naturale') return false; return A.CV.diff === 'principiante'; };
 A.cvNpc = (nid, extraLine) => {
   const C = A.CV, n = C.d.nodes[nid]; C.node = nid; C.firstTry = true;
+  if (C.goal) { C.tab = C.goal; C.showOpts = false; } /* nei traguardi ogni risposta parte senza aiuti */
   const variants = n.npc;
   const L = A.line(C.diff === 'principiante' ? variants[0] : pick(variants));
   C.log.push({ who: 'npc', L, rev: false, nid });
@@ -74,7 +76,7 @@ A.convHTML = () => {
     area = A.CS.hints ? `<p class="sm mu">Scegli cosa vuoi dire in italiano: ti mostro come dirlo, poi ripetilo ad alta voce.</p><div class="list">${opts.map((o, i) => `<button class="opt" data-a="cvHelp" data-i="${i}">${esc(A.line(o.t).it)}</button>`).join('')}</div>` : '<p class="sm mu">Suggerimenti disattivati nelle impostazioni della conversazione.</p>';
   }
   return `<div class="card">${head}${chat}
-   <div style="margin-top:16px;border-top:1px solid var(--ln);padding-top:14px"><div class="row sp"><div class="seg">${tabs.map(([k, l]) => `<button class="${C.tab === k ? 'on' : ''}" data-a="cvTab" data-v="${k}">${l}</button>`).join('')}</div><button class="btn sm" data-a="cvPlayLast">${ic('rotate-ccw')} Riascolta</button></div>
+   <div style="margin-top:16px;border-top:1px solid var(--ln);padding-top:14px">${n.cue ? `<div class="fb warn" style="margin-bottom:12px">Tocca a te: ${esc(n.cue)}</div>` : ''}<div class="row sp"><div class="seg">${tabs.map(([k, l]) => `<button class="${C.tab === k ? 'on' : ''}" data-a="cvTab" data-v="${k}">${l}</button>`).join('')}</div><button class="btn sm" data-a="cvPlayLast">${ic('rotate-ccw')} Riascolta</button></div>
    <div style="margin-top:12px" id="cvArea">${area}</div><div id="cvMsg" style="margin-top:10px"></div></div></div>`;
 };
 function shuffleStable(arr, seed) { let h = 0; for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) | 0; return arr.map((o, i) => ({ o, i, k: Math.sin(h + i * 99) })).sort((a, b) => a.k - b.k); }

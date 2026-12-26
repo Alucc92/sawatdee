@@ -118,7 +118,7 @@ A.act = {
   r_timed: () => { A.lastRun = A.act.r_timed; const ids = shuffle(seenPool()); const items = []; for (let i = 0; i < 40; i++) items.push((i % 2 ? A.mk.toIt : A.mk.toThai)(ids[i % ids.length])); runQuiz(items, 'Sfida a tempo'); if (!A.Q) return; A.Q.autoplay = false; A.Q.deadline = Date.now() + 60000; clearInterval(A.timedT); A.timedT = setInterval(() => { if (!A.Q || !A.Q.deadline) return clearInterval(A.timedT); const left = Math.max(0, Math.ceil((A.Q.deadline - Date.now()) / 1000)); const c = $('#qcard .pill'); c && (c.textContent = 'Sfida a tempo · ' + left + ' s'); if (!left) { clearInterval(A.timedT); A.Q.items.length = A.Q.i + (A.Q.answered ? 1 : 0); A.Q.i = A.Q.items.length; A.Q.title = 'Tempo scaduto! Risposte giuste'; A.rerenderQuiz(); } }, 500); },
   r_mist: () => { A.lastRun = A.act.r_mist; runFlash(Object.entries(A.st.mistakes).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 20), 'I miei errori', 'it'); },
   r_surv: () => { A.lastRun = A.act.r_surv; const ids = shuffle(S.phrases.filter(p => p.m === 'm10' || ['x15', 'x16', 'x17', 'x19', 'n1', 't6', 'r18'].includes(p.id)).map(p => p.id)); runQuiz([A.mk.number(), ...ids.slice(0, 4).map(A.mk.toThai), A.mk.time(), ...ids.slice(4, 8).map(A.mk.meaning), A.mk.number('phone')], 'Sfida di sopravvivenza'); },
-  r_randconv: () => { const d = pick(S.dialogues); A.CS.char = d.id; A.convStart(d.id, {}); A.go('conversazioni'); A.cvPlayLast(); },
+  r_randconv: () => { const d = pick(S.dialogues.filter(x => !x.mission)); A.CS.char = d.id; A.convStart(d.id, {}); A.go('conversazioni'); A.cvPlayLast(); },
   r_bkk: () => { A.bangkok(); A.cvPlayLast(); },
   l_num: () => { A.lastRun = A.act.l_num; runQuiz(Array.from({ length: 10 }, () => A.mk.number('price')), 'Prezzi e numeri'); },
   l_phone: () => { A.lastRun = A.act.l_phone; runQuiz(Array.from({ length: 6 }, (_, i) => A.mk.number(i % 2 ? 'phone' : 'room')), 'Telefoni e stanze'); },
@@ -195,7 +195,7 @@ A.act = {
   reset: () => A.modal(`<h3>Azzerare tutti i progressi?</h3><p>Lezioni, ripassi, statistiche, preferiti ed espressioni personali verranno cancellati${A.hasCloud() ? ' anche dal salvataggio nel tuo account Claude' : ''}. Esporta prima un backup se vuoi tenerli.</p><form data-f="resetForm" class="stack"><label class="f" for="rsTxt">Scrivi AZZERA per confermare</label><input type="text" id="rsTxt" autocomplete="off"><div class="row"><button class="btn bad" type="submit">${ic('trash-2')} Azzera</button><button class="btn" type="button" data-a="closeModal">Annulla</button></div></form>`),
   cvRomance: () => { A.CS.romance = !A.CS.romance; A.render(); }, cvSel: d => { A.CS.char = d.v; A.render(); }, cvDiff: d => { A.CS.diff = d.v; A.st.settings.diff = d.v; A.save(); A.render(); },
   cvSpeed: d => { A.CS.speed = d.v; A.render(); }, cvTr: d => { A.CS.tr = d.v; A.render(); }, cvHints: d => { A.CS.hints = d.v === 'true'; A.render(); }, cvLen: d => { A.CS.len = +d.v; A.render(); },
-  cvStart: () => { const chain = A.CS.len > 1 ? [A.CS.char].concat(shuffle(S.dialogues.filter(x => x.id !== A.CS.char).map(x => x.id)).slice(0, A.CS.len - 1)) : []; A.convStart(A.CS.char, chain.length ? { chain, chainIdx: 0 } : {}); A.render(); A.cvPlayLast(); },
+  cvStart: () => { const chain = A.CS.len > 1 ? [A.CS.char].concat(shuffle(S.dialogues.filter(x => !x.mission && x.id !== A.CS.char).map(x => x.id)).slice(0, A.CS.len - 1)) : []; A.convStart(A.CS.char, chain.length ? { chain, chainIdx: 0 } : {}); A.render(); A.cvPlayLast(); },
   cvExit: () => { A.CV = null; A.audio.stop(); A.render(); }, cvAgain: () => { const id = A.CV.d.id; A.convStart(id, {}); A.render(); A.cvPlayLast(); },
   cvOpt: d => A.cvChoose(+d.i, A.CV.diff === 'principiante' ? '' : 'scelta'),
   cvTab: d => { A.CV.tab = d.v; A.cvRender(false); }, cvShowOpts: () => { A.CV.showOpts = true; A.CV.res.hints++; A.cvRender(false); },
@@ -234,6 +234,7 @@ A.forms = {
   resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.st.rec12 = 1; A.LP = null; A.saveLP(); if (A.gsync.cfg) A.st.resetAt = Date.now(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
 };
 A.act.csdAI = d => A.csdAI(d.q);
+Object.assign(A.act, A.pathActs); Object.assign(A.forms, A.pathForms);
 A.changes = {
   prSel: el => { A.PR.id = el.value; A.render(); }, dzmod: el => { A.DZ.mod = el.value === 'custom' ? '' : el.value; A.DZ.q = ''; if (el.value === 'custom') { A.DZ.q = ''; } A.render(); },
   recFile: el => { const f = el.files && el.files[0]; if (f) analyze(f); },

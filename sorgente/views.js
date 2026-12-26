@@ -177,15 +177,7 @@ A.recommend = () => {
   return html;
 };
 
-/* ── LEZIONI ── */
-A.V.lezioni = () => {
-  const st = A.st, next = A.nextLesson(), weeks = [];
-  for (let w = 0; w < 13; w++) weeks.push({ t: S.planWeeks[w], days: Array.from({ length: 7 }, (_, i) => w * 7 + i + 1).filter(d => d <= 90) });
-  return `<h1>Lezioni</h1><p class="mu">Percorso di 90 giorni. Ogni lezione: ripasso, nuove espressioni, ascolto, pronuncia, richiamo attivo, conversazione, test e sfida pratica (20–30 minuti). Disponibili ora: <b>${A.LS.length} giorni</b> con ${S.phrases.length} espressioni.</p>
-  ${weeks.map(w => `<section style="margin-top:22px"><h3>${esc(w.t)}</h3><div class="grid g4">${w.days.map(d => { const l = A.LS.find(x => x.d === d), r = st.lessons[d];
-    if (!l) return `<div class="lesson-day soon"><span class="pill">Giorno ${d}</span><span class="sm mu">In preparazione. Questi giorni verranno sbloccati quando il database crescerà (Fase 2): nel frattempo usa ripasso, ascolto e conversazioni.</span></div>`;
-    return `<button class="lesson-day ${r && r.done ? 'done' : next && next.d === d ? 'next' : ''}" data-a="lesson" data-d="${d}"><span class="row sp"><span class="pill ${r && r.done ? 'ok' : next && next.d === d ? 'gd' : ''}">Giorno ${d}</span>${r && r.done ? `<span class="sm" style="color:var(--ok)">${ic('check')} ${r.known ? 'Già fatta' : r.score + '%'}</span>` : ''}</span><b>${esc(l.t)}</b><span class="xs mu">${esc(l.goal)}</span></button>`; }).join('')}</div></section>`).join('')}`;
-};
+/* ── LEZIONI ── (la pagina del percorso, A.V.lezioni, sta in percorso.js) */
 
 /* "La so già": la lezione risulta fatta e le sue frasi vanno nel ripasso di oggi. Le schede già presenti non si toccano. */
 A.markKnown = d => {
@@ -206,13 +198,13 @@ A.startLesson = (d, step) => {
   A.LP = newLP(l, step); A.go('lezione');
 };
 const newLP = (l, step) => {
-  const steps = [['review', 'Ripasso'], ['learn', 'Nuove espressioni'], ['listen', 'Ascolto'], ['pron', 'Pronuncia'], ['recall', 'Richiamo attivo'], ['convo', 'Conversazione'], ['test', 'Test finale'], ['challenge', 'Sfida del giorno']];
+  const steps = l.kind ? A.kindSteps[l.kind] : [['review', 'Ripasso'], ['learn', 'Nuove espressioni'], ['listen', 'Ascolto'], ['pron', 'Pronuncia'], ['recall', 'Richiamo attivo'], ['convo', 'Conversazione'], ['test', 'Test finale'], ['challenge', 'Sfida del giorno']];
   return { l, steps, si: step || 0, li: 0, max: A.st.lessons[l.d] && A.st.lessons[l.d].done ? steps.length - 1 : (step || 0), start: Date.now(), q: {} };
 };
 /* La lezione in corso resta ricordata su questo dispositivo: si riprende dal punto esatto */
 const LPK = 'sawatdee.lezione';
-A.saveLP = () => { try { const P = A.LP; if (!P) localStorage.removeItem(LPK); else localStorage.setItem(LPK, JSON.stringify({ d: P.l.d, si: P.si, li: P.li, max: P.max, score: P.score })); } catch (e) { } };
-A.loadLP = () => { try { const x = JSON.parse(localStorage.getItem(LPK) || 'null'); const l = x && A.LS.find(y => y.d === x.d); if (!l) return; const P = A.LP = newLP(l, x.si); P.li = Math.min(x.li || 0, P.l.ids.length - 1); P.max = Math.max(P.max, x.max || 0); P.score = x.score; } catch (e) { } };
+A.saveLP = () => { try { const P = A.LP; if (!P) localStorage.removeItem(LPK); else localStorage.setItem(LPK, JSON.stringify({ d: P.l.d, si: P.si, li: P.li, max: P.max, score: P.score, say: P.say, conv: P.conv })); } catch (e) { } };
+A.loadLP = () => { try { const x = JSON.parse(localStorage.getItem(LPK) || 'null'); const l = x && A.LS.find(y => y.d === x.d); if (!l) return; const P = newLP(l, x.si || 0); P.si = Math.min(P.si, P.steps.length - 1); A.LP = P; P.say = x.say; P.conv = x.conv; P.li = Math.min(x.li || 0, P.l.ids.length - 1); P.max = Math.min(P.steps.length - 1, Math.max(P.max, x.max || 0)); P.score = x.score; } catch (e) { } };
 /* Uscendo da un passo la conversazione si mette da parte, non si perde */
 A.lessonPark = () => { const P = A.LP; if (!P || !P.convStarted) return; P.cv = A.CV; P.convStarted = false; A.CV = null; A.audio.stop(); };
 A.lessonGo = (i, li) => { const P = A.LP; if (!P || i < 0 || i > P.max) return; A.lessonPark(); A.audio.stop(); P.si = i; P.li = li || 0; A.render(); window.scrollTo(0, 0); };
@@ -221,9 +213,9 @@ A.V.lezione = () => {
   const P = A.LP; if (!P) return A.V.lezioni();
   const [k, name] = P.steps[P.si];
   const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
-  <button class="btn sm" style="margin-top:10px" data-a="sheet" data-d="${P.l.d}">${ic('file-text')} Parole e frasi della lezione</button>
+  ${P.l.kind ? '' : `<button class="btn sm" style="margin-top:10px" data-a="sheet" data-d="${P.l.d}">${ic('file-text')} Parole e frasi della lezione</button>`}
   <div class="phases" id="phases" role="group" aria-label="Passi della lezione">${P.steps.map((s, i) => `<button class="btn sm ${i === P.si ? 'on' : ''}" data-a="lgo" data-i="${i}" ${i === P.si ? 'aria-current="step"' : ''} ${i > P.max ? 'disabled' : ''}>${i < P.max && i !== P.si ? ic('check') : ''}${i + 1}. ${s[1]}</button>`).join('')}</div>
-  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>${A.st.lessons[P.l.d] && A.st.lessons[P.l.d].done ? '' : `<p><button class="btn sm ghost" data-a="lknown">${ic('check')} La so già, mettila nel ripasso</button></p>`}`;
+  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>${P.l.kind || A.st.lessons[P.l.d] && A.st.lessons[P.l.d].done ? '' : `<p><button class="btn sm ghost" data-a="lknown">${ic('check')} La so già, mettila nel ripasso</button></p>`}`;
   return head + `<div id="lstep">${A.lessonStep(k)}</div>`;
 };
 A.lessonNext = () => { const P = A.LP; A.lessonPark(); P.si++; P.li = 0; P.max = Math.max(P.max, Math.min(P.si, P.steps.length - 1)); if (P.si >= P.steps.length) return A.finishLesson(); A.render(); };
