@@ -151,7 +151,7 @@ A.V.dashboard = () => {
    <div class="card"><h3>Imparate di recente</h3>${recent.length ? `<div class="list">${recent.map(id => A.miniPh(id)).join('')}</div>` : '<p class="mu">Ancora nessuna. Un\'espressione conta come imparata dopo almeno una risposta corretta, non solo perché l\'hai vista.</p>'}</div>
   </section>
   <section class="grid g2" style="margin-top:16px">
-   <div class="card"><h3>Lezioni completate</h3>${done.length ? `<div class="list">${done.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill ok">G${l.d}</span><span class="grow">${esc(l.t)}</span><span class="mu sm">${st.lessons[l.d].score}%</span></button>`).join('')}</div>` : '<p class="mu">Nessuna lezione completata per ora.</p>'}</div>
+   <div class="card"><h3>Lezioni completate</h3>${done.length ? `<div class="list">${done.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill ok">G${l.d}</span><span class="grow">${esc(l.t)}</span><span class="mu sm">${st.lessons[l.d].known ? 'Già fatta' : st.lessons[l.d].score + '%'}</span></button>`).join('')}</div>` : '<p class="mu">Nessuna lezione completata per ora.</p>'}</div>
    <div class="card"><h3>Prossime lezioni</h3><div class="list">${upcoming.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill gd">G${l.d}</span><span class="grow">${esc(l.t)}</span>${ic('chevron-right', 'mu')}</button>`).join('')}</div></div>
   </section>`;
 };
@@ -183,8 +183,19 @@ A.V.lezioni = () => {
   return `<h1>Lezioni</h1><p class="mu">Percorso di 90 giorni. Ogni lezione: ripasso, nuove espressioni, ascolto, pronuncia, richiamo attivo, conversazione, test e sfida pratica (20–30 minuti). Disponibili ora: <b>${A.LS.length} giorni</b> con ${S.phrases.length} espressioni.</p>
   ${weeks.map(w => `<section style="margin-top:22px"><h3>${esc(w.t)}</h3><div class="grid g4">${w.days.map(d => { const l = A.LS.find(x => x.d === d), r = st.lessons[d];
     if (!l) return `<div class="lesson-day soon"><span class="pill">Giorno ${d}</span><span class="sm mu">In preparazione. Questi giorni verranno sbloccati quando il database crescerà (Fase 2): nel frattempo usa ripasso, ascolto e conversazioni.</span></div>`;
-    return `<button class="lesson-day ${r && r.done ? 'done' : next && next.d === d ? 'next' : ''}" data-a="lesson" data-d="${d}"><span class="row sp"><span class="pill ${r && r.done ? 'ok' : next && next.d === d ? 'gd' : ''}">Giorno ${d}</span>${r && r.done ? `<span class="sm" style="color:var(--ok)">${ic('check')} ${r.score}%</span>` : ''}</span><b>${esc(l.t)}</b><span class="xs mu">${esc(l.goal)}</span></button>`; }).join('')}</div></section>`).join('')}`;
+    return `<button class="lesson-day ${r && r.done ? 'done' : next && next.d === d ? 'next' : ''}" data-a="lesson" data-d="${d}"><span class="row sp"><span class="pill ${r && r.done ? 'ok' : next && next.d === d ? 'gd' : ''}">Giorno ${d}</span>${r && r.done ? `<span class="sm" style="color:var(--ok)">${ic('check')} ${r.known ? 'Già fatta' : r.score + '%'}</span>` : ''}</span><b>${esc(l.t)}</b><span class="xs mu">${esc(l.goal)}</span></button>`; }).join('')}</div></section>`).join('')}`;
 };
+
+/* "La so già": la lezione risulta fatta e le sue frasi vanno nel ripasso di oggi. Le schede già presenti non si toccano. */
+A.markKnown = d => {
+  const l = A.LS.find(x => x.d === +d), r = l && A.st.lessons[l.d]; if (!l || (r && r.done)) return false;
+  A.st.lessons[l.d] = { done: true, score: 0, date: A.today(), known: true };
+  l.ids.forEach(id => { if (!A.st.srs[id]) { A.introduce(id); A.st.srs[id].seen = A.addDays(A.today(), -1); } });
+  if (A.LP && A.LP.l.d === l.d) { A.LP = null; A.saveLP(); }
+  A.save(); return true;
+};
+/* Una volta sola: le lezioni 1 e 2 erano state fatte, ma il difetto di salvataggio corretto il 26/12/2026 le aveva cancellate */
+A.recoverLessons = () => { if (A.st.rec12) return false; A.st.rec12 = 1; const n = [1, 2].filter(A.markKnown).length; A.save(); return n > 0; };
 
 /* Lettore di lezione */
 A.LP = null;
@@ -210,7 +221,7 @@ A.V.lezione = () => {
   const [k, name] = P.steps[P.si];
   const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
   <div class="phases" id="phases" role="group" aria-label="Passi della lezione">${P.steps.map((s, i) => `<button class="btn sm ${i === P.si ? 'on' : ''}" data-a="lgo" data-i="${i}" ${i === P.si ? 'aria-current="step"' : ''} ${i > P.max ? 'disabled' : ''}>${i < P.max && i !== P.si ? ic('check') : ''}${i + 1}. ${s[1]}</button>`).join('')}</div>
-  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>`;
+  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>${A.st.lessons[P.l.d] && A.st.lessons[P.l.d].done ? '' : `<p><button class="btn sm ghost" data-a="lknown">${ic('check')} La so già, mettila nel ripasso</button></p>`}`;
   return head + `<div id="lstep">${A.lessonStep(k)}</div>`;
 };
 A.lessonNext = () => { const P = A.LP; A.lessonPark(); P.si++; P.li = 0; P.max = Math.max(P.max, Math.min(P.si, P.steps.length - 1)); if (P.si >= P.steps.length) return A.finishLesson(); A.render(); };

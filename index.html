@@ -164,7 +164,7 @@ kbd{font:inherit;font-size:13px;padding:1px 6px;border-radius:6px;background:var
 </div>
 <div id="layer"></div>
 <script src="lucide.min.js"></script>
-<script>window.SW_VERSION='26/12/2026 13:43'</script>
+<script>window.SW_VERSION='26/12/2026 14:16'</script>
 <script>
 /* Sawatdee — database delle espressioni.
    Formato romanizzazione: sillabe separate da spazio o "-", tono come lettera MAIUSCOLA finale:
@@ -1990,7 +1990,7 @@ A.V.dashboard = () => {
    <div class="card"><h3>Imparate di recente</h3>${recent.length ? `<div class="list">${recent.map(id => A.miniPh(id)).join('')}</div>` : '<p class="mu">Ancora nessuna. Un\'espressione conta come imparata dopo almeno una risposta corretta, non solo perché l\'hai vista.</p>'}</div>
   </section>
   <section class="grid g2" style="margin-top:16px">
-   <div class="card"><h3>Lezioni completate</h3>${done.length ? `<div class="list">${done.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill ok">G${l.d}</span><span class="grow">${esc(l.t)}</span><span class="mu sm">${st.lessons[l.d].score}%</span></button>`).join('')}</div>` : '<p class="mu">Nessuna lezione completata per ora.</p>'}</div>
+   <div class="card"><h3>Lezioni completate</h3>${done.length ? `<div class="list">${done.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill ok">G${l.d}</span><span class="grow">${esc(l.t)}</span><span class="mu sm">${st.lessons[l.d].known ? 'Già fatta' : st.lessons[l.d].score + '%'}</span></button>`).join('')}</div>` : '<p class="mu">Nessuna lezione completata per ora.</p>'}</div>
    <div class="card"><h3>Prossime lezioni</h3><div class="list">${upcoming.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill gd">G${l.d}</span><span class="grow">${esc(l.t)}</span>${ic('chevron-right', 'mu')}</button>`).join('')}</div></div>
   </section>`;
 };
@@ -2022,8 +2022,19 @@ A.V.lezioni = () => {
   return `<h1>Lezioni</h1><p class="mu">Percorso di 90 giorni. Ogni lezione: ripasso, nuove espressioni, ascolto, pronuncia, richiamo attivo, conversazione, test e sfida pratica (20–30 minuti). Disponibili ora: <b>${A.LS.length} giorni</b> con ${S.phrases.length} espressioni.</p>
   ${weeks.map(w => `<section style="margin-top:22px"><h3>${esc(w.t)}</h3><div class="grid g4">${w.days.map(d => { const l = A.LS.find(x => x.d === d), r = st.lessons[d];
     if (!l) return `<div class="lesson-day soon"><span class="pill">Giorno ${d}</span><span class="sm mu">In preparazione. Questi giorni verranno sbloccati quando il database crescerà (Fase 2): nel frattempo usa ripasso, ascolto e conversazioni.</span></div>`;
-    return `<button class="lesson-day ${r && r.done ? 'done' : next && next.d === d ? 'next' : ''}" data-a="lesson" data-d="${d}"><span class="row sp"><span class="pill ${r && r.done ? 'ok' : next && next.d === d ? 'gd' : ''}">Giorno ${d}</span>${r && r.done ? `<span class="sm" style="color:var(--ok)">${ic('check')} ${r.score}%</span>` : ''}</span><b>${esc(l.t)}</b><span class="xs mu">${esc(l.goal)}</span></button>`; }).join('')}</div></section>`).join('')}`;
+    return `<button class="lesson-day ${r && r.done ? 'done' : next && next.d === d ? 'next' : ''}" data-a="lesson" data-d="${d}"><span class="row sp"><span class="pill ${r && r.done ? 'ok' : next && next.d === d ? 'gd' : ''}">Giorno ${d}</span>${r && r.done ? `<span class="sm" style="color:var(--ok)">${ic('check')} ${r.known ? 'Già fatta' : r.score + '%'}</span>` : ''}</span><b>${esc(l.t)}</b><span class="xs mu">${esc(l.goal)}</span></button>`; }).join('')}</div></section>`).join('')}`;
 };
+
+/* "La so già": la lezione risulta fatta e le sue frasi vanno nel ripasso di oggi. Le schede già presenti non si toccano. */
+A.markKnown = d => {
+  const l = A.LS.find(x => x.d === +d), r = l && A.st.lessons[l.d]; if (!l || (r && r.done)) return false;
+  A.st.lessons[l.d] = { done: true, score: 0, date: A.today(), known: true };
+  l.ids.forEach(id => { if (!A.st.srs[id]) { A.introduce(id); A.st.srs[id].seen = A.addDays(A.today(), -1); } });
+  if (A.LP && A.LP.l.d === l.d) { A.LP = null; A.saveLP(); }
+  A.save(); return true;
+};
+/* Una volta sola: le lezioni 1 e 2 erano state fatte, ma il difetto di salvataggio corretto il 26/12/2026 le aveva cancellate */
+A.recoverLessons = () => { if (A.st.rec12) return false; A.st.rec12 = 1; const n = [1, 2].filter(A.markKnown).length; A.save(); return n > 0; };
 
 /* Lettore di lezione */
 A.LP = null;
@@ -2049,7 +2060,7 @@ A.V.lezione = () => {
   const [k, name] = P.steps[P.si];
   const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
   <div class="phases" id="phases" role="group" aria-label="Passi della lezione">${P.steps.map((s, i) => `<button class="btn sm ${i === P.si ? 'on' : ''}" data-a="lgo" data-i="${i}" ${i === P.si ? 'aria-current="step"' : ''} ${i > P.max ? 'disabled' : ''}>${i < P.max && i !== P.si ? ic('check') : ''}${i + 1}. ${s[1]}</button>`).join('')}</div>
-  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>`;
+  <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>${A.st.lessons[P.l.d] && A.st.lessons[P.l.d].done ? '' : `<p><button class="btn sm ghost" data-a="lknown">${ic('check')} La so già, mettila nel ripasso</button></p>`}`;
   return head + `<div id="lstep">${A.lessonStep(k)}</div>`;
 };
 A.lessonNext = () => { const P = A.LP; A.lessonPark(); P.si++; P.li = 0; P.max = Math.max(P.max, Math.min(P.si, P.steps.length - 1)); if (P.si >= P.steps.length) return A.finishLesson(); A.render(); };
@@ -2704,6 +2715,7 @@ A.act = {
   reveal: (d, el) => { const t = el.parentElement.querySelector('.thbox'); t.classList.toggle('hide'); el.setAttribute('aria-expanded', !t.classList.contains('hide')); },
   practice: d => { A.closeModal(); A.PR = { tab: 'pratica', id: d.id }; A.go('pronuncia'); },
   lgo: d => A.lessonGo(+d.i), litem: d => { A.audio.stop(); A.LP.li = +d.i; A.render(); }, lresume: () => A.go('lezione'), lessonAt: d => { A.LP = null; A.startLesson(d.d, +d.i); },
+  lknown: () => { A.markKnown(A.LP.l.d); A.go('dashboard'); A.toast('Lezione segnata come fatta: le sue frasi sono nel ripasso di oggi'); },
   ldrop: () => { A.LP = null; A.saveLP(); A.render(); },
   legend: () => A.modal(`<div class="row sp"><h3>Cosa significano gli accenti?</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div>
    <p>L'accento <b>non cambia la lettera</b>: ti dice come muovere la voce su quella sillaba. In thai la stessa sillaba con un tono diverso è un'altra parola.</p>
@@ -2859,7 +2871,7 @@ A.forms = {
     catch (e) { const o = $('#syOut') || out; o.innerHTML = `<div class="fb warn">${esc(A.gsync.errText((e && e.code) || (e && e.message) || 'errore'))}</div>`; }
   },
   importForm: () => { try { const o = JSON.parse($('#imTxt').value); if (!o || !o.settings || !o.srs) throw 0; A.st = Object.assign(A.defState(), o, { resetAt: A.st.resetAt }); A.save(); A.closeModal(); A.applyTheme(); A.render(); A.toast('Progressi importati'); } catch (e) { A.toast('File non valido: non sembra un\'esportazione di Sawatdee.'); } },
-  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.LP = null; A.saveLP(); if (A.gsync.cfg) A.st.resetAt = Date.now(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
+  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.st.rec12 = 1; A.LP = null; A.saveLP(); if (A.gsync.cfg) A.st.resetAt = Date.now(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
 };
 A.act.csdAI = d => A.csdAI(d.q);
 A.changes = {
@@ -2901,9 +2913,11 @@ A.onVoices = () => { if (A.view === 'impostazioni') A.render(); };
 A.onAI = () => { if (['conversazioni', 'dizionario', 'impostazioni'].includes(A.view)) A.render(); };
 const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'ai' ? h0 : 'dashboard';
 A.loadLP();
+const recover = () => { if (A.recoverLessons()) { A.render(); A.toast('Lezioni 1 e 2 segnate come fatte: le frasi sono nel ripasso di oggi'); } };
+if (!A.mic.inClaude) A.recoverLessons();
 A.render();
 A.gsync.init();
-A.initRemote(() => { A.applyTheme(); A.render(); A.toast('Progressi sincronizzati dal tuo account'); }).then(() => { if (A.view === 'impostazioni') A.render(); });
+A.initRemote(() => { A.applyTheme(); A.render(); A.toast('Progressi sincronizzati dal tuo account'); }).then(() => { if (A.hasCloud() && !A.sync.err) recover(); if (A.view === 'impostazioni') A.render(); });
 }
 
 </script>

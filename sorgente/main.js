@@ -73,6 +73,7 @@ A.act = {
   reveal: (d, el) => { const t = el.parentElement.querySelector('.thbox'); t.classList.toggle('hide'); el.setAttribute('aria-expanded', !t.classList.contains('hide')); },
   practice: d => { A.closeModal(); A.PR = { tab: 'pratica', id: d.id }; A.go('pronuncia'); },
   lgo: d => A.lessonGo(+d.i), litem: d => { A.audio.stop(); A.LP.li = +d.i; A.render(); }, lresume: () => A.go('lezione'), lessonAt: d => { A.LP = null; A.startLesson(d.d, +d.i); },
+  lknown: () => { A.markKnown(A.LP.l.d); A.go('dashboard'); A.toast('Lezione segnata come fatta: le sue frasi sono nel ripasso di oggi'); },
   ldrop: () => { A.LP = null; A.saveLP(); A.render(); },
   legend: () => A.modal(`<div class="row sp"><h3>Cosa significano gli accenti?</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div>
    <p>L'accento <b>non cambia la lettera</b>: ti dice come muovere la voce su quella sillaba. In thai la stessa sillaba con un tono diverso è un'altra parola.</p>
@@ -228,7 +229,7 @@ A.forms = {
     catch (e) { const o = $('#syOut') || out; o.innerHTML = `<div class="fb warn">${esc(A.gsync.errText((e && e.code) || (e && e.message) || 'errore'))}</div>`; }
   },
   importForm: () => { try { const o = JSON.parse($('#imTxt').value); if (!o || !o.settings || !o.srs) throw 0; A.st = Object.assign(A.defState(), o, { resetAt: A.st.resetAt }); A.save(); A.closeModal(); A.applyTheme(); A.render(); A.toast('Progressi importati'); } catch (e) { A.toast('File non valido: non sembra un\'esportazione di Sawatdee.'); } },
-  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.LP = null; A.saveLP(); if (A.gsync.cfg) A.st.resetAt = Date.now(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
+  resetForm: () => { if ($('#rsTxt').value.trim().toUpperCase() !== 'AZZERA') return A.toast('Scrivi AZZERA per confermare'); A.st = A.defState(); A.st.rec12 = 1; A.LP = null; A.saveLP(); if (A.gsync.cfg) A.st.resetAt = Date.now(); A.st.updatedAt = 0; A.save(); A.pushNow(); A.closeModal(); A.applyTheme(); A.go('dashboard'); A.toast('Progressi azzerati'); }
 };
 A.act.csdAI = d => A.csdAI(d.q);
 A.changes = {
@@ -270,7 +271,9 @@ A.onVoices = () => { if (A.view === 'impostazioni') A.render(); };
 A.onAI = () => { if (['conversazioni', 'dizionario', 'impostazioni'].includes(A.view)) A.render(); };
 const h0 = location.hash.slice(1); A.view = VIEWS.includes(h0) && h0 !== 'lezione' && h0 !== 'ai' ? h0 : 'dashboard';
 A.loadLP();
+const recover = () => { if (A.recoverLessons()) { A.render(); A.toast('Lezioni 1 e 2 segnate come fatte: le frasi sono nel ripasso di oggi'); } };
+if (!A.mic.inClaude) A.recoverLessons();
 A.render();
 A.gsync.init();
-A.initRemote(() => { A.applyTheme(); A.render(); A.toast('Progressi sincronizzati dal tuo account'); }).then(() => { if (A.view === 'impostazioni') A.render(); });
+A.initRemote(() => { A.applyTheme(); A.render(); A.toast('Progressi sincronizzati dal tuo account'); }).then(() => { if (A.hasCloud() && !A.sync.err) recover(); if (A.view === 'impostazioni') A.render(); });
 }
