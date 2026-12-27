@@ -48,6 +48,7 @@ A.mergeStates = (base, l, r) => {
   out.srs = map(b0.srs, l.srs, r.srs, card); out.wsrs = map(b0.wsrs, l.wsrs, r.wsrs, card);
   out.mistakes = map(b0.mistakes, l.mistakes, r.mistakes, num);
   out.stats = map(b0.stats, l.stats, r.stats, nums);
+  out.gram = map(b0.gram, l.gram, r.gram, (b, x, y) => Math.max(x, y));
   out.challenges = map(b0.challenges, l.challenges, r.challenges, pick3);
   out.cols = map(b0.cols, l.cols, r.cols, list);
   out.fav = list(b0.fav, l.fav, r.fav);

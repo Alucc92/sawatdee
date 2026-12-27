@@ -3,11 +3,11 @@
 const S = window.SW, { esc, ic, today, shuffle, pick } = A;
 
 A.NAV = [
-  ['dashboard', 'Dashboard', 'layout-dashboard'], ['lezioni', 'Lezioni', 'book-open'], ['conversazioni', 'Conversazioni', 'messages-square'],
-  ['pronuncia', 'Pronuncia', 'audio-lines'], ['ascolto', 'Ascolto', 'headphones'], ['ripasso', 'Ripasso', 'repeat'],
+  ['dashboard', 'Oggi', 'house'], ['lezioni', 'Avanza', 'book-open'], ['ripasso', 'Ripasso', 'repeat'], ['grammatica', 'Grammatica', 'puzzle'],
+  ['conversazioni', 'Conversazioni', 'messages-square'], ['pronuncia', 'Pronuncia', 'audio-lines'], ['ascolto', 'Ascolto', 'headphones'],
   ['dizionario', 'Dizionario personale', 'book-a'], ['preferiti', 'Preferiti', 'star'], ['progressi', 'Progressi', 'chart-column'], ['impostazioni', 'Impostazioni', 'settings']
 ];
-A.BOTTOM = ['dashboard', 'lezioni', 'conversazioni', 'ripasso', 'altro'];
+A.BOTTOM = ['dashboard', 'lezioni', 'ripasso', 'grammatica', 'altro'];
 
 /* ── Curriculum ── */
 A.buildLessons = () => {
@@ -110,74 +110,9 @@ A.level = () => { const m = A.metrics(); let lv = 0; for (let i = 1; i < A.LEVEL
 
 /* ── DASHBOARD ── */
 A.V = {};
-A.V.dashboard = () => {
-  const st = A.st, s = st.settings, m = A.metrics(), lv = A.level(), next = A.nextLesson(), due = A.due();
-  const tmin = Math.round((A.day().sec || 0) / 60), streak = A.streak();
-  const wk = A.lastDays(7), mo = A.lastDays(30);
-  const weak = A.weakAreas();
-  const recent = Object.entries(st.srs).filter(([, c]) => c.ok >= 1).sort((a, b) => (b[1].last > a[1].last ? 1 : -1)).slice(0, 5).map(([id]) => id);
-  const goals = A.todayGoals();
-  const upcoming = A.LS.filter(l => !(st.lessons[l.d] && st.lessons[l.d].done)).slice(0, 4);
-  const done = A.LS.filter(l => st.lessons[l.d] && st.lessons[l.d].done).slice(-4).reverse();
-  const h = new Date().getHours(), greet = h < 12 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
-  return `
-  <section class="hero fade">
-   <svg class="deco" viewBox="0 0 440 260" aria-hidden="true"><g fill="none" stroke="#e9c46a" stroke-width="2" opacity=".55"><path d="M40 250 L40 170 L70 140 L100 170 L100 250"/><path d="M55 170 L70 120 L85 170"/><path d="M70 120 L70 70"/><circle cx="70" cy="62" r="6"/></g><g fill="none" stroke="#5eead4" stroke-width="2.2" opacity=".7"><path d="M150 250 V160 l40-35 40 35 v90"/><path d="M165 160 l25-55 25 55"/><path d="M190 105 V40"/><path d="M178 52h24M181 64h18M184 76h12"/><path d="M250 250 V185 l30-25 30 25 v65"/><path d="M262 185 l18-40 18 40"/><path d="M280 145 V100"/></g><g fill="none" stroke="#e9c46a" stroke-width="1.6" opacity=".45"><path d="M330 250 V200 l25-20 25 20 v50"/><path d="M355 180 V150"/></g><path d="M0 252 H440" stroke="#5eead4" stroke-width="1.5" opacity=".5"/><g fill="#5eead4" opacity=".75"><circle cx="300" cy="40" r="20"/></g><g fill="#0f2a3a" opacity=".9"><circle cx="292" cy="34" r="18"/></g></svg>
-   <div style="max-width:620px;position:relative">
-    <div class="row"><span class="pill">${ic('award')} ${esc(A.LEVELS[lv].n)}</span><span class="pill">${ic('flame')} ${streak} ${streak === 1 ? 'giorno' : 'giorni'} di fila</span></div>
-    <h1 style="margin-top:14px">${greet}, ${esc(s.name)}.<br><span style="color:#5eead4" class="th">สวัสดีครับ</span> <span style="font-size:.6em;color:#e9c46a">sà-wàt-dii khráp</span></h1>
-    <p class="mu">${next ? `Prossima tappa: <b style="color:#fff">Giorno ${next.d} — ${esc(next.t)}</b>. ${esc(next.goal)}.` : 'Hai completato tutte le lezioni disponibili: continua con ripasso e conversazioni.'}</p>
-    <div class="row" style="margin-top:16px;gap:16px">${A.ring(tmin, s.goal)}
-     <div class="stack" style="flex:1;min-width:220px"><button class="btn gold big" data-a="continue">${ic('play')} ${due.length && !A.day().did.review ? 'Prima il ripasso di oggi' : 'Continua a imparare'}</button>
-     <div class="xs" style="color:#cbd5e1">${due.length ? `${due.length} espressioni da ripassare oggi` : 'Nessun ripasso in scadenza'} · obiettivo ${s.goal} min al giorno</div></div></div>
-   </div>
-  </section>
-  <section class="grid g4" style="margin-top:16px">
-   ${[['clock', A.totalMin() + ' min', 'Tempo totale di studio'], ['messages-square', m.learned, 'Espressioni imparate'], ['gem', m.mastered, 'Espressioni padroneggiate'], ['type', A.wordsKnown(), 'Parole thai che riconosci'],
-      ['headphones', m.listen == null ? '—' : m.listen + '%', 'Ascolto: risposte giuste'], ['audio-lines', st.stats.pron[1], 'Esercizi di pronuncia svolti'], ['users', st.stats.scen, 'Conversazioni completate'], ['book-check', m.lessons + ' / ' + A.LS.length, 'Lezioni completate']]
-      .map(([i, v, l]) => `<div class="card stat">${ic(i, 'mu')}<b style="margin-top:6px">${v}</b><span>${l}</span></div>`).join('')}
-  </section>
-  <section class="grid g2" style="margin-top:16px">
-   <div class="card"><h3>Obiettivi di oggi</h3><div class="list">${goals.map(g => `<button class="li" data-a="go" data-v="${g.go}">${ic(g.done ? 'circle-check' : 'circle', g.done ? '' : 'mu')}<span class="grow" style="${g.done ? 'text-decoration:line-through;color:var(--mu)' : ''}">${esc(g.t)}</span>${ic('chevron-right', 'mu')}</button>`).join('')}</div></div>
-   <div class="card"><div class="row sp"><h3>Questa settimana</h3><span class="xs mu">minuti al giorno · linea = obiettivo</span></div>${A.colChart(wk.map(x => x[1]), wk.map(x => wd(x[0])), s.goal)}</div>
-  </section>
-  <section class="grid g2" style="margin-top:16px">
-   <div class="card"><h3>Lezione consigliata</h3>${A.recommend()}</div>
-   <div class="card"><div class="row sp"><h3>Ultimi 30 giorni</h3><span class="xs mu">${mo.filter(x => x[1] > 0).length} giorni attivi</span></div>${A.colChart(mo.map(x => x[1]), mo.map(x => x[0].slice(8)), 0)}</div>
-  </section>
-  <section class="grid g3" style="margin-top:16px">
-   <div class="card"><h3>Da ripassare</h3>${due.length ? `<div class="list">${due.slice(0, 4).map(id => A.miniPh(id)).join('')}</div><button class="btn pri" style="margin-top:10px" data-a="go" data-v="ripasso">${ic('repeat')} Ripassa ${due.length}</button>` : '<p class="mu">Nessuna espressione in scadenza. Le espressioni entrano in ripasso dopo le lezioni.</p>'}</div>
-   <div class="card"><h3>Aree più deboli</h3>${weak.length ? `<div class="list">${weak.map(w => `<div><div class="row sp sm"><b>${esc(w.n)}</b><span class="mu">${w.p}%</span></div><div class="bar ${w.p < 60 ? 'gd' : ''}"><i style="width:${w.p}%"></i></div></div>`).join('')}</div>` : '<p class="mu">Servono almeno 5 risposte per area prima di mostrarle. Nessun dato inventato.</p>'}</div>
-   <div class="card"><h3>Imparate di recente</h3>${recent.length ? `<div class="list">${recent.map(id => A.miniPh(id)).join('')}</div>` : '<p class="mu">Ancora nessuna. Un\'espressione conta come imparata dopo almeno una risposta corretta, non solo perché l\'hai vista.</p>'}</div>
-  </section>
-  <section class="grid g2" style="margin-top:16px">
-   <div class="card"><h3>Lezioni completate</h3>${done.length ? `<div class="list">${done.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill ok">G${l.d}</span><span class="grow">${esc(l.t)}</span><span class="mu sm">${st.lessons[l.d].known ? 'Già fatta' : st.lessons[l.d].score + '%'}</span></button>`).join('')}</div>` : '<p class="mu">Nessuna lezione completata per ora.</p>'}</div>
-   <div class="card"><h3>Prossime lezioni</h3><div class="list">${upcoming.map(l => `<button class="li" data-a="lesson" data-d="${l.d}"><span class="pill gd">G${l.d}</span><span class="grow">${esc(l.t)}</span>${ic('chevron-right', 'mu')}</button>`).join('')}</div></div>
-  </section>`;
-};
 A.weakAreas = () => { const s = A.st.stats; return [['Ascolto', s.listen], ['Richiamo del vocabolario', s.recall], ['Numeri e prezzi', s.numbers], ['Risposte in conversazione', s.conv]].filter(x => x[1][1] >= 5).map(([n, a]) => ({ n, p: A.pct(a) })).sort((a, b) => a.p - b.p).slice(0, 4); };
-A.todayGoals = () => {
-  const d = A.day(), next = A.nextLesson(), due = A.due().length;
-  return [
-    { t: next ? `Completa la lezione del giorno ${next.d}` : 'Ripeti una lezione a scelta', done: !!d.did.lesson, go: 'continue' },
-    { t: due ? `Ripassa le espressioni in scadenza (${due})` : 'Ripasso del giorno', done: !!d.did.review || !due, go: 'ripasso' },
-    ...(A.wordsSeen().length ? [{ t: 'Ripassa le parole singole', done: !!d.did.words || !A.wordsDue().length, go: 'ripasso' }] : []),
-    { t: 'Un giro di numeri e prezzi', done: !!d.did.numbers, go: 'ascolto' },
-    { t: 'Una conversazione simulata', done: !!d.did.conv, go: 'conversazioni' },
-    { t: `Raggiungi ${A.st.settings.goal} minuti di studio`, done: d.sec / 60 >= A.st.settings.goal, go: 'continue' }
-  ];
-};
-A.recommend = () => {
-  const next = A.nextLesson(), w = A.weakAreas()[0], due = A.due().length;
-  let html = '';
-  if (due && !A.day().did.review) html = `<p>${due === 1 ? 'Hai <b>1</b> frase che rischi' : `Hai <b>${due}</b> frasi che rischi`} di dimenticare: ripassale prima della lezione nuova.</p><button class="btn pri" data-a="reviewGo">${ic('repeat')} Inizia il ripasso</button>`;
-  else if (w && w.p < 60) html = `<p>La tua area più debole è <b>${esc(w.n)}</b> (${w.p}%). Un allenamento mirato di 5 minuti fa la differenza.</p><button class="btn pri" data-a="go" data-v="${w.n.startsWith('Numeri') || w.n === 'Ascolto' ? 'ascolto' : w.n.startsWith('Risposte') ? 'conversazioni' : 'ripasso'}">${ic('target')} Allenati</button>`;
-  else if (next) html = `<p><b>Giorno ${next.d} — ${esc(next.t)}</b><br><span class="mu">${esc(next.goal)} · ${next.ids.length} nuove espressioni · circa 20–25 minuti</span></p><button class="btn pri" data-a="lesson" data-d="${next.d}">${ic('play')} Inizia</button>`;
-  else html = `<p>Tutte le lezioni disponibili sono completate. Prova la Modalità Bangkok.</p><button class="btn pri" data-a="go" data-v="conversazioni">${ic('building-2')} Modalità Bangkok</button>`;
-  return html;
-};
 
-/* ── LEZIONI ── (la pagina del percorso, A.V.lezioni, sta in percorso.js) */
+/* ── LEZIONI ── (le pagine Oggi e Avanza stanno in percorso.js, la Grammatica in grammatica.js) */
 
 /* "La so già": la lezione risulta fatta e le sue frasi vanno nel ripasso di oggi. Le schede già presenti non si toccano. */
 A.markKnown = d => {
@@ -212,7 +147,7 @@ A.resumeBar = () => { const P = A.LP; return P ? `<div class="card resume row sp
 A.V.lezione = () => {
   const P = A.LP; if (!P) return A.V.lezioni();
   const [k, name] = P.steps[P.si];
-  const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Lezioni</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
+  const head = `<div class="row sp"><button class="btn sm ghost" data-a="go" data-v="lezioni">${ic('arrow-left')} Avanza</button><span class="pill gd">Giorno ${P.l.d} · ${esc(P.l.t)}</span></div>
   ${P.l.kind ? '' : `<button class="btn sm" style="margin-top:10px" data-a="sheet" data-d="${P.l.d}">${ic('file-text')} Parole e frasi della lezione</button>`}
   <div class="phases" id="phases" role="group" aria-label="Passi della lezione">${P.steps.map((s, i) => `<button class="btn sm ${i === P.si ? 'on' : ''}" data-a="lgo" data-i="${i}" ${i === P.si ? 'aria-current="step"' : ''} ${i > P.max ? 'disabled' : ''}>${i < P.max && i !== P.si ? ic('check') : ''}${i + 1}. ${s[1]}</button>`).join('')}</div>
   <p class="sm mu">Passo ${P.si + 1} di ${P.steps.length}: <b style="color:var(--ink)">${name}</b>. Tocca un passo già fatto per tornarci: non perdi nulla.</p>${P.l.kind || A.st.lessons[P.l.d] && A.st.lessons[P.l.d].done ? '' : `<p><button class="btn sm ghost" data-a="lknown">${ic('check')} La so già, mettila nel ripasso</button></p>`}`;
@@ -279,7 +214,7 @@ A.finishLesson = () => {
   document.getElementById('main').innerHTML = `<div class="card fade" style="max-width:640px"><span class="pill ok">${ic('party-popper')} Lezione completata</span><h1 style="margin-top:12px">Giorno ${P.l.d}: ${esc(P.l.t)}</h1>
   <p>Test finale: <b>${sc}%</b>. Espressioni di oggi con almeno una risposta giusta: <b>${learnedNow} su ${P.l.ids.length}</b>. Le altre torneranno nel ripasso finché non le ricordi.</p>
   <div class="fb info" style="margin-bottom:14px"><b style="color:var(--ink)">Il punteggio di oggi non basta per ricordarle.</b> Stasera ripeti le frasi di oggi. Da domani le ritrovi nel ripasso: se le ricordi, tornano dopo circa 3 giorni, 1 settimana, 3 settimane e 2 mesi. Per oggi una lezione nuova è sufficiente.</div>
-  <div class="row"><button class="btn pri" data-a="todayGo">${ic('brain')} Ripeti le frasi di oggi</button><button class="btn" data-a="go" data-v="dashboard">${ic('layout-dashboard')} Dashboard</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="1">${ic('book-open')} Rivedi le espressioni</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="3">${ic('mic')} Riprova la pronuncia</button><button class="btn" data-a="lesson" data-d="${P.l.d}">${ic('rotate-ccw')} Ripeti tutto</button></div></div>`;
+  <div class="row"><button class="btn pri" data-a="todayGo">${ic('brain')} Ripeti le frasi di oggi</button><button class="btn" data-a="go" data-v="dashboard">${ic('house')} Torna a Oggi</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="1">${ic('book-open')} Rivedi le espressioni</button><button class="btn" data-a="lessonAt" data-d="${P.l.d}" data-i="3">${ic('mic')} Riprova la pronuncia</button><button class="btn" data-a="lesson" data-d="${P.l.d}">${ic('rotate-ccw')} Ripeti tutto</button></div></div>`;
   A.icons();
 };
 
@@ -365,25 +300,24 @@ A.flashHTML = () => {
 
 /* ── RIPASSO ── */
 A.V.ripasso = () => {
-  const due = A.due(), mist = Object.entries(A.st.mistakes).sort((a, b) => b[1] - a[1]).map(x => x[0]).filter(A.ph), seen = Object.keys(A.st.srs);
-  return `<h1>Ripasso</h1>
-  <section class="card"><h2>${due.length ? `Oggi: ${due.length} ${due.length === 1 ? 'frase' : 'frasi'} da ripassare` : seen.length ? 'Per oggi sei a posto' : 'Si parte dopo la prima lezione'}</h2>
-   <p class="mu">Ogni frase torna proprio quando stai per dimenticarla: domani, poi dopo circa 3 giorni, 1 settimana, 3 settimane e 2 mesi. Se la sbagli, ricomincia da domani. Devi dirla tu, non sceglierla tra quattro.</p>
-   <div class="row">${due.length ? `<button class="btn gold big" data-a="r_due">${ic('brain')} Inizia (circa ${Math.max(1, Math.round(Math.min(20, due.length) / 3))} min)</button>` : ''}${A.todayIds().length ? `<button class="btn ${due.length ? '' : 'pri'}" data-a="r_today">${ic('moon')} Ripeti le frasi di oggi</button>` : ''}</div></section>
-  ${A.wordsCard()}
-  <div id="qhost" style="margin-top:18px"></div>
-  ${seen.length ? A.learnedHTML() : ''}
-  <h2 style="margin-top:24px">Altri allenamenti</h2><div class="grid g3" style="margin-top:10px">
-   ${[['languages', 'Italiano → Thai', 'Richiamo attivo scritto', 'r_type', !seen.length],
-      ['ear', 'Thai → Italiano', 'Comprensione', 'r_toit', !seen.length],
-      ['list-checks', 'Quiz a scelta multipla', 'Misto', 'r_quiz', !seen.length],
-      ['timer', 'Sfida a tempo', '60 secondi', 'r_timed', !seen.length],
-      ['circle-alert', 'I miei errori', `${mist.length} espressioni`, 'r_mist', !mist.length],
-      ['shield-alert', 'Sfida di sopravvivenza', 'Emergenze, numeri, "non capisco"', 'r_surv', false],
-      ['shuffle', 'Conversazione a sorpresa', 'Scenario casuale', 'r_randconv', false],
-      ['building-2', 'Modalità Bangkok', 'Una giornata simulata', 'r_bkk', false]]
-      .map(([i, t, s, a, dis]) => `<button class="card li" style="flex-direction:column;align-items:flex-start;gap:6px" data-a="${a}" ${dis ? 'disabled' : ''}>${ic(i)}<b>${t}</b><span class="xs mu">${dis ? 'Completa prima una lezione' : s}</span></button>`).join('')}
-  </div>`;
+  const due = A.due(), words = A.wordsDue(), mist = Object.keys(A.st.mistakes).filter(A.ph), seen = Object.keys(A.st.srs), none = !seen.length;
+  const row = (i, t, s, a, dis, extra = '') => `<button class="li" data-a="${a}" ${extra} ${dis ? 'disabled' : ''}>${ic(i, 'mu')}<span class="grow"><b>${t}</b><span class="xs mu" style="display:block">${dis ? dis === true ? 'Dopo la prima lezione' : dis : s}</span></span>${ic('chevron-right', 'mu')}</button>`;
+  const todo = (n, t, s, a) => n ? `<button class="li" data-a="${a}">${ic('circle', 'mu')}<span class="grow"><b>${n} ${t}</b><span class="xs mu" style="display:block">${s}</span></span>${ic('chevron-right', 'mu')}</button>` : '';
+  const groups = [
+    ['Costruisci e ricorda', [['puzzle', 'Costruisci le frasi', 'Metti le parole in ordine e crea frasi nuove', 'gbStart', false, 'data-lv="mix"'], ['languages', 'Scrivi in thai', 'Leggi l\'italiano, scrivi la frase', 'r_type', none], ['circle-alert', 'I miei errori', mist.length + (mist.length === 1 ? ' frase sbagliata' : ' frasi sbagliate'), 'r_mist', !mist.length && 'Nessun errore da rivedere'], ['list-checks', 'Quiz a scelta multipla', '10 domande miste', 'r_quiz', none], ['timer', 'Sfida a tempo', '60 secondi', 'r_timed', none]]],
+    ['Ascolta', [['ear', 'Dal thai all\'italiano', 'Ascolta e ricorda cosa vuol dire', 'r_toit', none], ['headphones', 'Numeri, orari e prezzi', 'E altri esercizi di ascolto', 'go', false, 'data-v="ascolto"']]],
+    ['Parla', [['messages-square', 'Conversazioni', 'Scegli con chi parlare', 'go', false, 'data-v="conversazioni"'], ['audio-lines', 'Pronuncia', 'Registrati e confronta i toni', 'go', false, 'data-v="pronuncia"'], ['shuffle', 'Conversazione a sorpresa', 'Una situazione a caso', 'r_randconv', false], ['building-2', 'Modalità Bangkok', 'Una giornata simulata', 'r_bkk', false], ['shield-alert', 'Sfida di sopravvivenza', 'Emergenze, numeri, "non capisco"', 'r_surv', false]]]
+  ];
+  return `<button class="btn sm ghost exback" data-a="go" data-v="ripasso">${ic('arrow-left')} Tutto il ripasso</button><div id="qhost"></div>
+  <div class="rest"><h1>Ripasso</h1><p class="mu">Qui ripeti quello che hai già visto. Le cose nuove stanno in Avanza.</p>
+  <section class="card" style="border-color:var(--gd)"><h2>${due.length || words.length ? 'Da ripassare oggi' : none ? 'Si parte dopo la prima lezione' : 'Per oggi sei a posto'}</h2>
+   ${due.length || words.length ? `<div class="list">${todo(due.length, due.length === 1 ? 'frase' : 'frasi', 'Le dici tu, partendo dall\'italiano' + (due.length > 20 ? '. Sono divise in gruppi da 20' : ''), 'r_due')}${todo(words.length, words.length === 1 ? 'parola singola' : 'parole singole', 'Ti servono per costruire frasi tue', 'r_words')}</div>
+   <button class="btn gold big" style="margin-top:14px" data-a="${due.length ? 'r_due' : 'r_words'}">${ic('play')} Inizia il ripasso</button>` : `<p class="mu">${none ? 'Fai la lezione del giorno 1: le sue frasi tornano qui da domani.' : 'Domani tornano le frasi che rischi di dimenticare. Se vuoi allenarti ancora, scegli un esercizio qui sotto.'}</p>`}
+   ${A.todayIds().length ? `<button class="btn" style="margin-top:10px" data-a="r_today">${ic('moon')} Ripeti le frasi viste oggi</button>` : ''}</section>
+  <h2 style="margin-top:26px">Esercizi</h2>
+  ${groups.map(([t, l]) => `<h3 style="margin-top:16px">${t}</h3><div class="list">${l.map(x => row(...x)).join('')}</div>`).join('')}
+  ${none ? '' : A.learnedHTML()}
+  <button class="btn" style="margin-top:14px" data-a="sheet" data-d="${(A.lastDone() || A.LS[0]).d}">${ic('file-text')} Schede da stampare</button></div>`;
 };
 /* Cosa ho imparato: ogni frase vista, divisa per quanto è solida, e carico dei prossimi giorni */
 A.learnedHTML = () => {
@@ -537,7 +471,9 @@ A.V.progressi = () => {
   const bars = [['Ascolto', s.listen], ['Richiamo del vocabolario', s.recall], ['Numeri e prezzi', s.numbers], ['Risposte nelle conversazioni', s.conv]];
   const spd = s.speed[1] ? (s.speed[0] / s.speed[1] / 1000).toFixed(1) : null;
   const mist = Object.entries(st.mistakes).sort((a, b) => b[1] - a[1]).slice(0, 6).filter(x => A.ph(x[0]));
+  const tiles = [['clock', A.totalMin() + ' min', 'Tempo di studio'], ['messages-square', m.learned, 'Frasi imparate'], ['type', A.wordsKnown(), 'Parole che riconosci'], ['book-check', m.lessons + ' / ' + A.LS.length, 'Lezioni completate']];
   return `<h1>Progressi</h1>
+  <section class="grid g4" style="margin-bottom:16px">${tiles.map(([i, v, l]) => `<div class="card stat">${ic(i, 'mu')}<b style="margin-top:6px">${v}</b><span>${l}</span></div>`).join('')}</section>
   <section class="card"><h3>Livello pratico</h3><p class="sm mu">I livelli indicano abilità dimostrate negli esercizi di questa app, non certificazioni ufficiali.</p>
    <div class="list">${A.LEVELS.map((L, i) => `<div class="li" style="${i === lv ? 'border-color:var(--gd)' : ''}">${ic(i <= lv ? 'circle-check' : 'circle', i <= lv ? '' : 'mu')}<div class="grow"><b>${esc(L.n)}</b> <span class="sm mu">— ${esc(L.d)}</span>${i === lv + 1 ? `<div class="stack" style="margin-top:8px">${L.req.map(r => { const v = m[r[1]] || 0, p = Math.min(100, Math.round(v / r[2] * 100)); return `<div><div class="row sp xs"><span>${esc(r[0])}</span><span class="mu">${v} / ${r[2]}</span></div><div class="bar gd"><i style="width:${p}%"></i></div></div>`; }).join('')}</div>` : ''}</div>${i === lv ? '<span class="pill gd">Ora</span>' : ''}</div>`).join('')}</div></section>
   <section class="grid g2" style="margin-top:16px"><div class="card"><h3>Abilità misurate</h3><div class="stack">${bars.map(([n, a]) => `<div><div class="row sp sm"><b>${n}</b><span class="mu">${a[1] ? A.pct(a) + '% · ' + a[1] + ' risposte' : 'nessun dato'}</span></div><div class="bar"><i style="width:${A.pct(a) || 0}%"></i></div></div>`).join('')}

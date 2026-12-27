@@ -20,12 +20,6 @@ A.wordsDue = () => {
 };
 /* Una frase già vista che contiene la parola */
 A.wordExample = id => { const r = id.slice(2), has = x => { const p = A.ph(x); return p && p.r !== r && A.units(p.r, x).some(u => u.r === r); }; const x = Object.keys(A.st.srs).filter(has).sort((a, b) => A.hearOnly(A.ph(a)) - A.hearOnly(A.ph(b)))[0]; return x ? A.ph(x) : null; };
-A.wordsCard = () => {
-  const seen = A.wordsSeen(); if (!seen.length) return ''; const due = A.wordsDue(), known = seen.filter(id => A.card(id) && A.card(id).ok > 0).length;
-  return `<section class="card" style="margin-top:14px"><h2>${due.length ? `Parole singole: ${due.length} da ripassare` : 'Parole singole: per oggi sei a posto'}</h2>
-   <p class="mu">Se conosci le singole parole puoi usarle in frasi nuove. Finora ne hai ricordate <b style="color:var(--ink)">${known} su ${seen.length}</b>.</p>
-   <div class="row">${due.length ? `<button class="btn pri" data-a="r_words">${ic('type')} Ripassa le parole</button>` : ''}<button class="btn" data-a="sheet" data-d="${(A.lastDone() || A.LS[0]).d}">${ic('file-text')} Schede da stampare</button></div></section>`;
-};
 A.lastDone = () => A.LS.filter(l => A.st.lessons[l.d] && A.st.lessons[l.d].done).pop();
 
 /* ── Scheda della lezione ── */

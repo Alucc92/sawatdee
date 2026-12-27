@@ -135,7 +135,7 @@ label.f{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
 #micPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(420px,92vw);background:var(--sf);border:2px solid var(--ac);border-radius:16px;padding:12px 14px;z-index:55;box-shadow:0 8px 30px rgb(0 0 0/.4)}
 #micPill .bar{margin-top:8px;height:10px}#micPill.warn{border-color:var(--bad)}
 @media(min-width:901px){#micPill{bottom:24px}}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;z-index:60;max-width:92vw;text-align:center}
+.toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;z-index:60;max-width:92vw;text-align:center}
 @media(min-width:901px){.toast{bottom:28px}}
 details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 .tag{font-size:12px;font-weight:800;padding:2px 8px;border-radius:8px;background:var(--gd2);color:var(--gd)}
@@ -157,6 +157,14 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
  .sheet .shth{display:table-cell;font-size:12.5pt}.sheet .shw{display:table-cell;width:34%}.sheet td{padding:1.2mm 3mm 1.2mm 0;border-color:#aab4c0}.sheet td:first-child{width:27%}.sheet td .shr span{font-size:9.5pt}.sheet tr,.shf{break-inside:avoid}.sheet h3{break-after:avoid}
  .shp{break-before:page}.shf{padding:2.2mm 0 0;border:0}.shu{font-size:9.5pt;margin-top:.6mm}.shline{display:block;height:8mm;border-bottom:1px solid #aab4c0}.sheet footer{font-size:8.5pt;margin-top:4mm;break-inside:avoid}
 }
+.todos{margin-top:14px}.todo.now{border-color:var(--gd)}.todo .btn.big{width:100%}.where{display:block;width:100%;text-align:left;margin-top:12px}.where .steps{margin:12px 0 10px}
+@media(max-width:760px){.todos{grid-template-columns:1fr}}
+/* Durante un esercizio la pagina Ripasso mostra solo quello */
+.exback{display:none;margin-bottom:12px}main:has(#qhost>.card) .exback{display:inline-flex}main:has(#qhost>.card) .rest{display:none}
+.gbline,.gbtray{display:flex;flex-wrap:wrap;gap:8px}.gbline{min-height:84px;padding:10px;border-radius:14px;border:2px dashed var(--ln);align-content:flex-start;margin:12px 0}.gbline.ok{border:2px solid var(--ok)}.gbline.bad{border:2px solid var(--bad)}
+.gbt{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;padding:6px 12px;border-radius:12px;border:1px solid var(--ln);background:var(--sf2)}.gbt b{color:var(--ac);font-size:18px}.gbt span{font-size:13px;color:var(--mu)}.gbt[disabled]{opacity:.25}
+.gbgo{flex-wrap:nowrap;position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));margin-top:8px;padding:8px 0;background:var(--sf)}@media(min-width:901px){.gbgo{bottom:0}}
+.gex{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--ln)}.gex b{color:var(--ac)}
 .hide{display:none!important}
 svg.fill{fill:var(--gd);color:var(--gd)}
 .scroll{overflow-x:auto}
@@ -183,6 +191,7 @@ kbd{font:inherit;font-size:13px;padding:1px 6px;border-radius:6px;background:var
 <script src="scheda.js"></script>
 <script src="convo.js"></script>
 <script src="percorso.js"></script>
+<script src="grammatica.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

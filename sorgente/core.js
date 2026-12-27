@@ -131,7 +131,7 @@ A.defState = () => ({ v: 1, updatedAt: 0, created: today(),
   days: {}, lessons: {}, srs: {}, wsrs: {}, mistakes: {},
   stats: { listen: [0, 0], recall: [0, 0], numbers: [0, 0], conv: [0, 0], pron: [0, 0], speed: [0, 0], scen: 0 },
   conv: [], fav: [], cols: { 'Bangkok': [], 'Dating': [], 'Messaggi romantici': [], 'Ristoranti': [], 'Hotel': [], 'Espressioni quotidiane': [], 'Numeri': [], 'Sentite da amici thai': [], 'Da memorizzare': [] },
-  custom: [], challenges: {}, weeklyTests: [] });
+  custom: [], challenges: {}, gram: {}, weeklyTests: [] });
 A.st = A.defState();
 A.sync = { mode: 'locale', last: null, err: null };
 function merge(base, x) { if (!x || typeof x !== 'object') return base; for (const k in base) if (x[k] !== undefined) { if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && typeof x[k] === 'object' && !Array.isArray(x[k])) base[k] = merge(base[k], x[k]); else base[k] = x[k]; } for (const k in x) if (!(k in base)) base[k] = x[k]; /* giorni, lezioni, ripassi: chiavi che lo stato vuoto non ha */ return base; }

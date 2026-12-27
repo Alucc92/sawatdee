@@ -1,4 +1,4 @@
-/* Sawatdee — percorso di 12 settimane: pagina del percorso, giorno di pratica, traguardo settimanale, lettore di messaggi. */
+/* Sawatdee — percorso di 12 settimane: pagine Oggi e Avanza, giorno di pratica, traguardo settimanale, lettore di messaggi. */
 {
 const S = window.SW, { esc, ic, today } = A;
 const PASS = { say: 75, conv: 70 };
@@ -19,29 +19,49 @@ const dayRow = l => {
 };
 const patterns = w => `<div class="list">${w.pat.map(([r, it, id]) => { const p = A.ph(id); return `<div class="li"><button class="btn icon sm" data-a="say" data-th="${esc(p.th)}" data-g="${A.phGender(p)}" aria-label="Ascolta l'esempio">${ic('volume-2')}</button><div class="grow"><b style="color:var(--ac)">${esc(A.rom(r))}</b> <span class="sm">${esc(it)}</span><div class="xs mu">${esc(A.rom(p.r))}: ${esc(p.it)}</div></div></div>`; }).join('')}</div>`;
 const liveBox = w => { const d = goalOf(w.w), ok = A.st.challenges[d]; return `<div class="fb info"><b style="color:var(--ink)">${ic('users')} Con una persona vera</b><p style="color:var(--ink);margin:.4em 0">${esc(w.live)}</p><button class="btn sm ${ok ? 'pri' : ''}" data-a="chal" data-d="${d}">${ic(ok ? 'circle-check' : 'circle')} ${ok ? 'Fatto' : 'Segna come fatto'}</button></div>`; };
-const weekBody = w => `<div class="stack" style="margin-top:12px"><div class="list">${daysOf(w.w).map(dayRow).join('')}</div><div><h3>Schemi da riusare con parole nuove</h3>${patterns(w)}</div>${liveBox(w)}</div>`;
-A.V.lezioni = () => {
-  const cur = A.curWeek(), got = S.weeks.filter(w => A.weekGoal(w.w).ok).length, live = S.weeks.filter(w => A.weekGoal(w.w).live).length, extra = A.LS.filter(l => !l.w), cw = cur && S.weeks[cur - 1];
-  return `<h1>Il tuo percorso</h1><p class="mu">12 settimane per arrivare a una conversazione semplice di 10 minuti. Ogni settimana: 5 lezioni, un giorno per parlare da solo, un traguardo.</p>
-  <section class="card"><div class="row sp"><b>Traguardi raggiunti: ${got} su 12</b><span class="sm mu">Usati con una persona vera: ${live} su 12</span></div>
-   <div class="steps" style="margin:12px 0">${S.weeks.map(w => `<i class="${A.weekGoal(w.w).ok ? 'd' : w.w === cur ? 'c' : ''}"></i>`).join('')}</div>
-   <p class="sm mu" style="margin:0">${cur ? `Con un giorno di percorso al giorno arrivi in fondo <b style="color:var(--ink)">${esc(fmt(eta(12)))}</b>. Se salti un giorno la data si sposta, non perdi nulla.` : 'Percorso completato. Continua con il ripasso, le lezioni extra e soprattutto le persone.'}</p></section>
-  ${cw ? `<section class="card" style="margin-top:14px;border-color:var(--gd)"><div class="row sp"><span class="pill gd">Settimana ${cw.w} di 12</span>${badge(cw.w)}</div><h2 style="margin-top:10px">${esc(cw.t)}</h2><p>${esc(cw.can)}. <span class="mu">Traguardo previsto: ${esc(fmt(eta(cw.w)))}.</span></p>${weekBody(cw)}</section>` : ''}
-  <h2 style="margin-top:24px">Tutte le settimane</h2><div class="stack">${S.weeks.filter(w => w.w !== cur).map(w => `<details class="card"><summary><span class="grow" style="flex:1"><span class="xs mu" style="display:block">Settimana ${w.w}</span>${esc(w.t)}<span class="sm mu" style="display:block;font-weight:500">${esc(w.can)}</span></span>${badge(w.w)}</summary>${weekBody(w)}</details>`).join('')}</div>
-  ${extra.length ? `<details class="card" style="margin-top:24px"><summary>Lezioni extra (${extra.length}): hotel, negozi, emergenze</summary><p class="sm mu">Non servono per il traguardo: aprile quando ti servono.</p><div class="list">${extra.map(dayRow).join('')}</div></details>` : ''}`;
+const extras = w => `<div><h3>Schemi da riusare con parole nuove</h3>${patterns(w)}</div>${liveBox(w)}`;
+const weekBody = w => `<div class="stack" style="margin-top:12px"><div class="list">${daysOf(w.w).map(dayRow).join('')}</div>${extras(w)}</div>`;
+const weekSteps = w => `<div class="steps" style="margin:12px 0" role="img" aria-label="${daysOf(w).filter(l => isDone(l.d)).length} giorni fatti su 7">${daysOf(w).map(l => `<i class="${isDone(l.d) ? 'd' : A.nextLesson().d === l.d ? 'c' : ''}"></i>`).join('')}</div>`;
+/* La lezione da fare adesso: quella lasciata a metà, altrimenti la prossima */
+const now = () => { const P = A.LP, l = P ? P.l : A.nextLesson(); return l ? { l, P, where: (l.w ? `Settimana ${l.w} · ` : '') + 'Giorno ' + l.d + (l.w ? ' di 84' : '') } : null; };
+const goBtn = (n, cls) => n.P ? `<button class="btn big ${cls}" data-a="lresume">${ic('play')} Riprendi dal passo ${n.P.si + 1}: ${esc(n.P.steps[n.P.si][1])}</button>` : `<button class="btn big ${cls}" data-a="lesson" data-d="${n.l.d}">${ic('play')} Inizia ${n.l.kind === 'traguardo' ? 'il traguardo' : n.l.kind === 'pratica' ? 'la pratica' : 'la lezione'}</button>`;
+/* Il ripasso di oggi in una riga: cosa resta e quanto dura */
+const review = () => { const d = A.day().did, due = d.review ? 0 : A.due().length, words = d.words ? 0 : A.wordsDue().length, seen = Object.keys(A.st.srs).length; return { due, words, left: due + words, seen, min: Math.max(1, Math.round(Math.min(20, due) / 3 + words / 5)), txt: [due && `${due} ${due === 1 ? 'frase' : 'frasi'}`, words && `${words} ${words === 1 ? 'parola' : 'parole'}`].filter(Boolean).join(' e ') }; };
+
+/* ── Oggi: dove sei arrivato e le due cose da fare ── */
+A.V.dashboard = () => {
+  const n = now(), r = review(), did = A.day().did, lesson = !!did.lesson && !A.LP, cw = n && n.l.w && S.weeks[n.l.w - 1], streak = A.streak(), min = Math.round((A.day().sec || 0) / 60), h = new Date().getHours();
+  const first = r.left ? 'r' : !lesson && n ? 'l' : '';
+  const card = (k, num, done, name, title, text, btn) => `<section class="card todo ${first === k ? 'now' : ''} ${done ? 'done' : ''}"><div class="row sp"><span class="pill ${done ? 'ok' : first === k ? 'gd' : ''}">${done ? ic('circle-check') + ' Fatto' : num + '. ' + name}</span>${first === k ? '<span class="sm" style="color:var(--gd);font-weight:700">Comincia da qui</span>' : ''}</div><h2 style="margin-top:10px">${title}</h2><p class="mu">${text}</p>${btn}</section>`;
+  return `<p class="mu" style="margin:0">${h < 12 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'}, ${esc(A.st.settings.name)}</p><h1>${first ? 'Cosa fare oggi' : 'Per oggi hai finito'}</h1>
+  ${n ? `<button class="card where" data-a="go" data-v="lezioni"><span class="row sp" style="flex-wrap:nowrap"><b>Sei qui: ${n.where}</b>${ic('chevron-right', 'mu')}</span>${cw ? `${weekSteps(cw.w)}<span class="sm mu">Traguardo della settimana: ${esc(cw.can.charAt(0).toLowerCase() + cw.can.slice(1))}. Previsto ${esc(fmt(eta(cw.w)))}.</span>` : ''}</button>` : ''}
+  <div class="grid g2 todos">
+  ${card('r', 1, !r.left, 'Ripasso', r.left ? 'Ripassa ' + r.txt : r.seen ? 'Ripasso finito' : 'Niente da ripassare', r.left ? `Quello che hai già studiato, circa ${r.min} min.` : r.seen ? 'Domani tornano le frasi che rischi di dimenticare.' : 'Il ripasso comincia domani, dopo la prima lezione.',
+    r.left ? `<button class="btn big ${first === 'r' ? 'gold' : ''}" data-a="${r.due ? 'reviewGo' : 'r_words'}">${ic('play')} Inizia il ripasso</button>` : `<button class="btn" data-a="go" data-v="ripasso">${ic('repeat')} Altri esercizi</button>`)}
+  ${n ? card('l', 2, lesson, 'Avanza', lesson ? 'Lezione di oggi finita' : `Giorno ${n.l.d}: ${esc(n.l.t)}`, lesson ? `Domani: giorno ${n.l.d}, ${esc(n.l.t)}.` : `${esc(n.l.goal)}.${n.l.kind ? '' : ` ${n.l.ids.length} frasi nuove, circa 20 min.`}`,
+    lesson ? `<button class="btn" data-a="go" data-v="lezioni">${ic('book-open')} Vedi il percorso</button>` : goBtn(n, first === 'l' ? 'gold' : '')) : card('l', 2, true, 'Avanza', 'Hai finito tutte le lezioni', 'Continua con il ripasso e con le persone vere.', '')}
+  </div>
+  <button class="li" style="margin-top:14px" data-a="go" data-v="grammatica">${ic('puzzle')}<span class="grow"><b>${first ? 'Hai altri 5 minuti?' : 'Hai ancora voglia?'} Costruisci frasi tue</b><span class="xs mu" style="display:block">Le regole della grammatica e un esercizio con le parole che conosci</span></span>${ic('chevron-right', 'mu')}</button>
+  <p class="sm mu" style="margin-top:16px">Oggi ${min} min su ${A.st.settings.goal} · ${streak} ${streak === 1 ? 'giorno' : 'giorni'} di fila · <a href="#progressi">Vedi i progressi</a></p>`;
 };
 
-/* ── Riquadro nella schermata iniziale ── */
-const dash = A.V.dashboard;
-A.weekCard = () => {
-  const cur = A.curWeek(); if (!cur) return ''; const w = S.weeks[cur - 1], ds = daysOf(cur), left = ds.filter(l => !isDone(l.d)).length;
-  const todo = S.weeks.filter(x => x.w < cur && A.weekGoal(x.w).done && !A.weekGoal(x.w).ok);
-  return `<section class="card" style="margin-top:16px;border-color:var(--gd)"><div class="row sp"><span class="pill gd">${ic('flag')} Traguardo della settimana ${cur} di 12</span><span class="sm mu">${left === 1 ? 'manca 1 giorno' : 'mancano ' + left + ' giorni'}</span></div>
-   <h2 style="margin:10px 0 4px">${esc(w.can)}</h2><p class="mu sm">Previsto per ${esc(fmt(eta(cur)))}, con un giorno di percorso al giorno.</p>
-   <div class="steps">${ds.map(l => `<i class="${isDone(l.d) ? 'd' : A.nextLesson().d === l.d ? 'c' : ''}"></i>`).join('')}</div>
-   <div class="row" style="margin-top:14px"><button class="btn" data-a="go" data-v="lezioni">${ic('map')} Vedi il percorso</button>${todo.length ? `<button class="btn" data-a="lesson" data-d="${goalOf(todo[0].w)}">${ic('rotate-ccw')} Riprova il traguardo ${todo[0].w}</button>` : ''}</div></section>`;
+/* ── Avanza: la prossima lezione, poi la settimana, poi tutto il percorso ── */
+A.V.lezioni = () => {
+  const n = now(), cur = A.curWeek(), cw = cur && S.weeks[cur - 1], r = review(), lesson = !!A.day().did.lesson && !A.LP;
+  const got = S.weeks.filter(w => A.weekGoal(w.w).ok).length, live = S.weeks.filter(w => A.weekGoal(w.w).live).length, extra = A.LS.filter(l => !l.w), retry = S.weeks.filter(x => (!cur || x.w < cur) && A.weekGoal(x.w).done && !A.weekGoal(x.w).ok);
+  return `<h1>Avanza</h1><p class="mu">Qui impari cose nuove, un giorno alla volta. Per ripetere quelle vecchie vai in Ripasso.</p>
+  ${n ? `<section class="card" style="border-color:var(--gd)"><span class="pill gd">${ic('map-pin')} ${n.where}</span>${lesson ? '<p class="sm" style="margin-top:10px;color:var(--ok);font-weight:700">La lezione di oggi è fatta. Questa è per domani, ma puoi già iniziarla.</p>' : ''}
+   <h2 style="margin-top:10px">${esc(n.l.t)}</h2><p>${esc(n.l.goal)}.</p>${r.left && !lesson ? `<p class="sm mu">Meglio prima il ripasso: ti restano ${r.txt}. <a href="#ripasso">Vai al ripasso</a></p>` : ''}
+   <div class="row">${goBtn(n, lesson ? '' : 'gold')}${n.l.kind ? '' : `<button class="btn" data-a="sheet" data-d="${n.l.d}">${ic('file-text')} Scheda</button>`}${n.P ? `<button class="btn ghost" data-a="ldrop">${ic('x')} Chiudi questa lezione</button>` : ''}</div></section>` : ''}
+  ${retry.length ? `<button class="btn" style="margin-top:14px" data-a="lesson" data-d="${goalOf(retry[0].w)}">${ic('rotate-ccw')} Riprova il traguardo della settimana ${retry[0].w}</button>` : ''}
+  ${cw ? `<h2 style="margin-top:26px">Settimana ${cw.w}: ${esc(cw.t)}</h2><p class="mu">Alla fine: ${esc(cw.can.charAt(0).toLowerCase() + cw.can.slice(1))}. Traguardo previsto ${esc(fmt(eta(cw.w)))}.</p><div class="list">${daysOf(cw.w).map(dayRow).join('')}</div>
+  <details class="card" style="margin-top:14px"><summary>Schemi della settimana e compito con una persona vera</summary><div class="stack" style="margin-top:12px">${extras(cw)}</div></details>` : ''}
+  <h2 style="margin-top:26px">Tutto il percorso</h2><section class="card"><div class="row sp"><b>Traguardi raggiunti: ${got} su 12</b><span class="sm mu">Con una persona vera: ${live} su 12</span></div>
+   <div class="steps" style="margin:12px 0">${S.weeks.map(w => `<i class="${A.weekGoal(w.w).ok ? 'd' : w.w === cur ? 'c' : ''}"></i>`).join('')}</div>
+   <p class="sm mu" style="margin:0">${cur ? `Con un giorno di percorso al giorno arrivi in fondo <b style="color:var(--ink)">${esc(fmt(eta(12)))}</b>. Se salti un giorno la data si sposta, non perdi nulla.` : 'Percorso completato. Continua con il ripasso, le lezioni extra e soprattutto le persone.'}</p></section>
+  <div class="stack" style="margin-top:14px">${S.weeks.filter(w => w.w !== cur).map(w => `<details class="card"><summary><span class="grow" style="flex:1"><span class="xs mu" style="display:block">Settimana ${w.w}</span>${esc(w.t)}<span class="sm mu" style="display:block;font-weight:500">${esc(w.can)}</span></span>${badge(w.w)}</summary>${weekBody(w)}</details>`).join('')}</div>
+  ${extra.length ? `<details class="card" style="margin-top:24px"><summary>Lezioni extra (${extra.length}): hotel, negozi, emergenze</summary><p class="sm mu">Non servono per il traguardo: aprile quando ti servono.</p><div class="list">${extra.map(dayRow).join('')}</div></details>` : ''}`;
 };
-A.V.dashboard = () => dash().replace('</section>', () => '</section>' + A.weekCard());
 
 /* ── Passi speciali ── */
 A.kindSteps = {
@@ -92,7 +112,7 @@ A.finishLesson = () => {
   const prev = rec(l.d) || {};
   if (l.kind === 'pratica') {
     A.st.lessons[l.d] = { done: true, score: 100, date: today() }; A.day().did.lesson = true; A.save(); A.LP = null; A.saveLP();
-    document.getElementById('main').innerHTML = `<div class="card fade" style="max-width:640px"><span class="pill ok">${ic('circle-check')} Giornata di pratica completata</span><h1 style="margin-top:12px">Domani c'è il traguardo</h1><p>Ripeti il discorso ancora una volta stasera, senza guardare. Domani dirai le frasi chiave a memoria e farai la conversazione completa.</p><div class="row"><button class="btn pri" data-a="lessonAt" data-d="${l.d}" data-i="1">${ic('mic')} Ripeti il discorso</button><button class="btn" data-a="go" data-v="dashboard">${ic('layout-dashboard')} Dashboard</button></div></div>`;
+    document.getElementById('main').innerHTML = `<div class="card fade" style="max-width:640px"><span class="pill ok">${ic('circle-check')} Giornata di pratica completata</span><h1 style="margin-top:12px">Domani c'è il traguardo</h1><p>Ripeti il discorso ancora una volta stasera, senza guardare. Domani dirai le frasi chiave a memoria e farai la conversazione completa.</p><div class="row"><button class="btn pri" data-a="lessonAt" data-d="${l.d}" data-i="1">${ic('mic')} Ripeti il discorso</button><button class="btn" data-a="go" data-v="dashboard">${ic('house')} Torna a Oggi</button></div></div>`;
     return A.icons();
   }
   /* Rifare solo la parte mancante: l'altra resta valida */
@@ -104,7 +124,7 @@ A.finishLesson = () => {
   document.getElementById('main').innerHTML = `<div class="card fade stack" style="max-width:680px"><span class="pill ${ok ? 'ok' : 'gd'}">${ic('flag')} Settimana ${l.w} di 12</span>
    <h1>${ok ? (last ? 'Ce l\'hai fatta: sai conversare in thai' : 'Traguardo raggiunto') : 'Ci sei quasi'}</h1><p>${ok ? `Adesso sai fare questo: <b>${esc(W0(l).can)}</b>.` : 'Rifai solo la parte che manca, anche domani. Puoi comunque andare avanti con la settimana nuova.'}</p>
    <div class="list">${row('Frasi a memoria', say, sOk, 0)}${row('Conversazione', conv, cOk, 1)}<div class="li">${ic(live ? 'circle-check' : 'circle')}<span class="grow"><b>Con una persona vera</b><span class="xs mu" style="display:block">${live ? 'Fatto' : 'Ancora da fare: è la parte che conta di più'}</span></span></div></div>
-   <div class="row">${nw ? `<button class="btn gold" data-a="go" data-v="lezioni">${ic('arrow-right')} Settimana ${nw.w}: ${esc(nw.t)}</button>` : `<button class="btn gold" data-a="go" data-v="conversazioni">${ic('messages-square')} Continua a parlare</button>`}<button class="btn" data-a="go" data-v="dashboard">${ic('layout-dashboard')} Dashboard</button></div></div>`;
+   <div class="row">${nw ? `<button class="btn gold" data-a="go" data-v="lezioni">${ic('arrow-right')} Settimana ${nw.w}: ${esc(nw.t)}</button>` : `<button class="btn gold" data-a="go" data-v="conversazioni">${ic('messages-square')} Continua a parlare</button>`}<button class="btn" data-a="go" data-v="dashboard">${ic('house')} Torna a Oggi</button></div></div>`;
   A.icons();
 };
 const W0 = l => S.weeks[l.w - 1];

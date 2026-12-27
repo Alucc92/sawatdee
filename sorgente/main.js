@@ -8,8 +8,8 @@ A.applyTheme = () => { const t = A.st.settings.theme; document.documentElement.s
 A.navHTML = () => {
   const cur = A.view === 'lezione' || A.view === 'scheda' ? 'lezioni' : A.view === 'ai' ? 'conversazioni' : A.view;
   $('#side').innerHTML = `<div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#0f3b44"/><path d="M8 26 V17 l9-7 9 7 v9" fill="none" stroke="#5eead4" stroke-width="2.2"/><path d="M13 17 l4-9 4 9" fill="none" stroke="#e9c46a" stroke-width="2"/></svg><div>Sawatdee<small>My Thai Journey</small></div></div>` +
-    A.NAV.map(([k, n, i]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></a>`).join('');
-  $('#bottom').innerHTML = A.BOTTOM.map(k => { if (k === 'altro') return `<a href="#" data-a="more" class="${['pronuncia', 'ascolto', 'dizionario', 'preferiti', 'progressi', 'impostazioni'].includes(cur) ? 'on' : ''}">${ic('menu')}<span>Altro</span></a>`; const n = A.NAV.find(x => x[0] === k); return `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(n[2])}<span>${n[0] === 'conversazioni' ? 'Parla' : n[1]}</span></a>`; }).join('');
+    A.NAV.map(([k, n, i]) => `<a href="#${k}" data-a="go" data-v="${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></a>`).join('');
+  $('#bottom').innerHTML = A.BOTTOM.map(k => { if (k === 'altro') return `<a href="#" data-a="more" class="${!A.BOTTOM.includes(cur) ? 'on' : ''}">${ic('menu')}<span>Altro</span></a>`; const n = A.NAV.find(x => x[0] === k); return `<a href="#${k}" data-a="go" data-v="${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></a>`; }).join('');
 };
 const stopMic = () => { if (recogOn || A.mic.rec || A.mic.opening) A.mic.cancel(); recogOn = false; };
 A.recIdle = () => { const b = document.getElementById('recBtn'); if (b) { b.innerHTML = ic('mic') + ' Registra di nuovo'; b.classList.remove('bad'); A.icons(); } };
@@ -17,20 +17,20 @@ A.render = () => {
   const v = A.V[A.view] ? A.view : 'dashboard';
   const main = $('#main'); stopMic(); if (v !== 'lezione') A.lessonPark();
   try { main.innerHTML = A.V[v](); }
-  catch (e) { console.error(e); main.innerHTML = `<div class="card"><h2>Qualcosa è andato storto</h2><p class="mu">${esc(e.message)}</p><button class="btn" data-a="go" data-v="dashboard">Torna alla dashboard</button></div>`; }
-  if (v !== 'lezione') main.insertAdjacentHTML('afterbegin', A.resumeBar()); else A.saveLP();
+  catch (e) { console.error(e); main.innerHTML = `<div class="card"><h2>Qualcosa è andato storto</h2><p class="mu">${esc(e.message)}</p><button class="btn" data-a="go" data-v="dashboard">Torna a Oggi</button></div>`; }
+  if (v === 'lezione') A.saveLP(); else if (!['dashboard', 'lezioni', 'ripasso', 'grammatica'].includes(v)) main.insertAdjacentHTML('afterbegin', A.resumeBar()); /* Oggi e Avanza mostrano già la lezione in corso */
   A.navHTML(); A.icons();
   const ph = $('#phases'), on = ph && ph.querySelector('.on'); if (on) ph.scrollLeft = on.offsetLeft - ph.offsetLeft - 40;
   if (v === 'lezione' && $('#qcard')) { const it = A.Q && A.Q.items[A.Q.i]; if (it && it.th && ['meaning', 'reply', 'number', 'time', 'pair', 'line'].includes(it.type)) A.quizPlay(false); }
 };
 A.go = v => {
   if (v === 'continue') { const n = A.nextLesson(); if ((A.due().length && !A.day().did.review) || !n) { A.go('ripasso'); setTimeout(() => A.act.r_due && A.due().length && A.act.r_due(), 0); return; } return A.startLesson(n.d); }
-  A.audio.stop(); A.view = v; A.Q = A.view === 'lezione' ? A.Q : null; A.F = A.view === 'lezione' ? A.F : null; A.SH = null;
+  A.audio.stop(); A.view = v; A.Q = A.view === 'lezione' ? A.Q : null; A.F = A.view === 'lezione' ? A.F : null; A.SH = null; A.GB = null;
   const h = v === 'lezione' || v === 'scheda' ? 'lezioni' : v === 'ai' ? 'conversazioni' : v;
   if (location.hash.slice(1) !== h) { A.skipHash = true; location.hash = h; }
   A.render(); window.scrollTo(0, 0); const m = $('#main'); m && m.focus({ preventScroll: true });
 };
-addEventListener('hashchange', () => { if (A.skipHash) { A.skipHash = false; return; } const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== A.view && !(h === 'lezioni' && ['lezione', 'scheda'].includes(A.view)) && !(h === 'conversazioni' && A.view === 'ai')) { A.view = h; A.Q = null; A.F = null; A.render(); } });
+addEventListener('hashchange', () => { if (A.skipHash) { A.skipHash = false; return; } const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== A.view && !(h === 'lezioni' && ['lezione', 'scheda'].includes(A.view)) && !(h === 'conversazioni' && A.view === 'ai')) { A.view = h; A.Q = null; A.F = null; A.GB = null; A.render(); window.scrollTo(0, 0); } });
 
 /* Sessioni di esercizio fuori dalle lezioni */
 const host = () => $('#qhost');
@@ -60,7 +60,7 @@ const recogFeedback = (text, final) => {
 
 A.act = {
   go: d => A.go(d.v), continue: () => A.go('continue'), lesson: d => A.startLesson(d.d),
-  more: () => A.modal(`<div class="row sp"><h3>Altre sezioni</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div><div class="list">${A.NAV.map(([k, n, i]) => `<button class="li" data-a="goClose" data-v="${k}">${ic(i)}<span class="grow">${n}</span>${ic('chevron-right', 'mu')}</button>`).join('')}</div>`),
+  more: () => A.modal(`<div class="row sp"><h3>Altre sezioni</h3><button class="btn icon sm ghost" data-a="closeModal" aria-label="Chiudi">${ic('x')}</button></div><div class="list">${A.NAV.filter(x => !A.BOTTOM.includes(x[0])).map(([k, n, i]) => `<button class="li" data-a="goClose" data-v="${k}">${ic(i)}<span class="grow">${n}</span>${ic('chevron-right', 'mu')}</button>`).join('')}</div>`),
   goClose: d => { A.closeModal(); A.go(d.v); },
   say: d => A.audio.play(d.th, { slow: !!d.slow, g: d.g }), say3: d => A.audio.repeat(d.th, { g: d.g }), sayw: d => A.audio.byWord(d.th, { g: d.g }),
   open: d => A.openPhrase(d.id), closeModal: () => A.closeModal(), modalBg: (d, el, e) => { if (e.target === el) A.closeModal(); },
